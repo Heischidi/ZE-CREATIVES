@@ -2,13 +2,14 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Building2, Sparkles, ShieldCheck } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { clientApplicationsApi } from "@/lib/api";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 export default function ClientApplicationPage() {
   const [formData, setFormData] = useState({
@@ -48,8 +49,10 @@ export default function ClientApplicationPage() {
       });
       setIsSubmitted(true);
     } catch (err: any) {
-      // Demo fallback
-      setIsSubmitted(true);
+      setError(
+        err?.response?.data?.detail ||
+          "Could not submit your client application. Please check your details and try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -67,11 +70,10 @@ export default function ClientApplicationPage() {
               Client & Employer Access
             </Badge>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[#171526]">
-              Request Client Membership
+              Join as a Client / Employer
             </h1>
             <p className="mt-2 text-sm text-[#777386]">
-              Connect directly with verified creative directors, brand identity designers, and 3D
-              artists. Post roles, browse confidential portfolios, and manage talent pipelines.
+              Sign up instantly with Google or submit an organisation membership request to post roles and hire creative talent.
             </p>
           </div>
 
@@ -96,6 +98,28 @@ export default function ClientApplicationPage() {
             </div>
           ) : (
             <div className="p-8 sm:p-10 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+              {/* Instant Google Sign-Up Option */}
+              <div className="mb-8">
+                <GoogleAuthButton
+                  defaultRole="client"
+                  label="Sign Up with Google as a Client"
+                  onError={(msg) => setError(msg)}
+                />
+                <div className="relative flex items-center justify-center mt-6">
+                  <div className="w-full border-t border-[#EEEAF5]" />
+                  <span className="bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-[#777386] whitespace-nowrap">
+                    Or submit an organisation request
+                  </span>
+                  <div className="w-full border-t border-[#EEEAF5]" />
+                </div>
+              </div>
+
+              {error && (
+                <div className="p-3.5 mb-6 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {error}
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div>
                   <h3 className="text-sm font-bold text-[#171526] uppercase tracking-wider mb-4 pb-2 border-b border-[#EEEAF5]">
@@ -107,7 +131,7 @@ export default function ClientApplicationPage() {
                       required
                       value={formData.organisationName}
                       onChange={(e) => setFormData({ ...formData, organisationName: e.target.value })}
-                      placeholder="e.g. Studio Ardent"
+                      placeholder="Company or studio name"
                     />
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -154,14 +178,14 @@ export default function ClientApplicationPage() {
                         required
                         value={formData.website}
                         onChange={(e) => setFormData({ ...formData, website: e.target.value })}
-                        placeholder="https://studioardent.com"
+                        placeholder="https://yourcompany.com"
                       />
                       <Input
                         label="Headquarters Location"
                         required
                         value={formData.location}
                         onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                        placeholder="e.g. London, United Kingdom"
+                        placeholder="City, Country"
                       />
                     </div>
                   </div>
@@ -177,14 +201,14 @@ export default function ClientApplicationPage() {
                       required
                       value={formData.firstName}
                       onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                      placeholder="e.g. Thomas"
+                      placeholder="First name"
                     />
                     <Input
                       label="Last Name"
                       required
                       value={formData.lastName}
                       onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                      placeholder="e.g. Wright"
+                      placeholder="Last name"
                     />
                     <Input
                       label="Work Email"
@@ -192,13 +216,13 @@ export default function ClientApplicationPage() {
                       required
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="thomas@studioardent.com"
+                      placeholder="you@yourcompany.com"
                     />
                     <Input
                       label="Phone Number (Optional)"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="+44 20 7946 0991"
+                      placeholder="+1 555 000 0000"
                     />
                   </div>
                 </div>
@@ -215,8 +239,6 @@ export default function ClientApplicationPage() {
                     className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-4 text-sm text-[#171526] outline-none focus:border-[#7957F5] focus:bg-white transition-all"
                   />
                 </div>
-
-                {error && <p className="text-xs text-red-500 font-semibold">{error}</p>}
 
                 <Button
                   type="submit"

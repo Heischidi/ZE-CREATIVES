@@ -17,41 +17,13 @@ import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/store/auth";
 import { jobApplicationsApi, publicApi } from "@/lib/api";
 
-const defaultJob = {
-  id: "job-1",
-  title: "Senior Brand Identity Designer",
-  company: "Studio Ardent",
-  location: "London, UK",
-  arrangement: "Remote",
-  type: "Contract",
-  experience: "Senior",
-  salary: "$95,000 - $120,000 / year",
-  category: "Brand & Visual Identity",
-  postedDate: "Recently posted",
-  deadline: "Open until filled",
-  description: `Studio Ardent is looking for an extraordinary Senior Brand Identity Designer to lead the visual transformation for our global tech and luxury clients. You will conceptualize and deliver multi-platform brand ecosystems from discovery through to final design guidelines.`,
-  responsibilities: [
-    "Translate brand strategy into holistic visual identities, typography systems, and art direction.",
-    "Craft bespoke logo marks, typography scales, graphic language, and packaging systems.",
-    "Collaborate directly with creative directors, strategists, and client founders.",
-    "Prepare production-ready asset suites and comprehensive brand guideline manuals.",
-  ],
-  requirements: [
-    "5+ years of dedicated brand identity and visual systems experience.",
-    "A stunning portfolio showcasing rigorous typography, visual hierarchy, and craftsmanship.",
-    "Mastery of Figma, Adobe Illustrator, Photoshop, and InDesign.",
-    "Strong presentation skills and ability to articulate design rationale.",
-  ],
-  skills: ["Figma", "Brand Guidelines", "Typography", "Art Direction", "Packaging", "InDesign"],
-  customQuestions: [] as string[],
-};
-
 export default function JobDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
 
-  const [job, setJob] = useState(defaultJob);
+  const [job, setJob] = useState<any | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isApplying, setIsApplying] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
   const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
@@ -61,34 +33,41 @@ export default function JobDetailPage() {
 
   useEffect(() => {
     const rawId = typeof params.id === "string" ? params.id : Array.isArray(params.id) ? params.id[0] : "";
-    if (!rawId || rawId.startsWith("job-")) return;
+    if (!rawId) {
+      setIsLoading(false);
+      return;
+    }
 
+    setIsLoading(true);
     publicApi
       .getJob(rawId)
       .then((res) => {
         const d = res.data;
-        if (!d) return;
+        if (!d) {
+          setJob(null);
+          return;
+        }
 
         const respList = d.responsibilities
           ? String(d.responsibilities)
-              .split(/\r?\n/)
+              .split(/\r?\n|;/)
               .map((line: string) => line.replace(/^[-•*]\s*/, "").trim())
               .filter(Boolean)
-          : defaultJob.responsibilities;
+          : [];
 
         const reqList = d.requirements
           ? String(d.requirements)
-              .split(/\r?\n/)
+              .split(/\r?\n|;/)
               .map((line: string) => line.replace(/^[-•*]\s*/, "").trim())
               .filter(Boolean)
-          : defaultJob.requirements;
+          : [];
 
         const skillsList =
           Array.isArray(d.skills) && d.skills.length > 0
             ? d.skills.map((s: any) => (typeof s === "string" ? s : s.name))
             : Array.isArray(d.preferred_skills) && d.preferred_skills.length > 0
             ? d.preferred_skills
-            : defaultJob.skills;
+            : [];
 
         const salaryLabel =
           d.salary_min && d.salary_max
@@ -97,29 +76,64 @@ export default function JobDetailPage() {
 
         setJob({
           id: d.id,
-          title: d.title || defaultJob.title,
-          company: d.client_name || defaultJob.company,
+          title: d.title,
+          company: d.client_name || "Verified Client",
           location: d.location || "Remote",
           arrangement: String(d.work_arrangement || "remote").replace("_", " "),
           type: String(d.employment_type || "contract").replace("_", " "),
           experience: String(d.experience_level || "senior"),
           salary: salaryLabel,
-          category: d.category_name || defaultJob.category,
+          category: d.category_name || "Creative",
           postedDate: d.created_at ? new Date(d.created_at).toLocaleDateString() : "Recently",
           deadline: d.application_deadline
             ? new Date(d.application_deadline).toLocaleDateString()
             : "Open until filled",
-          description: d.description || defaultJob.description,
-          responsibilities: respList.length > 0 ? respList : defaultJob.responsibilities,
-          requirements: reqList.length > 0 ? reqList : defaultJob.requirements,
+          description: d.description || "",
+          responsibilities: respList,
+          requirements: reqList,
           skills: skillsList,
           customQuestions: Array.isArray(d.custom_questions) ? d.custom_questions : [],
         });
       })
       .catch(() => {
-        // Keep fallback
+        setJob(null);
+      })
+      .finally(() => {
+        setIsLoading(false);
       });
   }, [params.id]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center pt-24 pb-20">
+          <p className="text-sm font-semibold text-[#777386]">Loading job details...</p>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!job) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+        <Navbar />
+        <main className="flex-1 flex flex-col items-center justify-center pt-24 pb-20 px-4 text-center">
+          <h2 className="text-2xl font-extrabold text-[#171526]">Job Not Found</h2>
+          <p className="text-xs text-[#777386] mt-2 max-w-md">
+            This job listing is no longer active or does not exist.
+          </p>
+          <Link href="/jobs" className="mt-6">
+            <Button className="rounded-full px-6">
+              <ArrowLeft className="w-4 h-4 mr-2" /> Back to Jobs Directory
+            </Button>
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,8 +145,7 @@ export default function JobDetailPage() {
     setIsSubmitting(true);
     setErrorMessage("");
     try {
-      const targetJobId = typeof params.id === "string" ? params.id : Array.isArray(params.id) ? params.id[0] : job.id;
-      await jobApplicationsApi.apply(targetJobId, {
+      await jobApplicationsApi.apply(job.id, {
         cover_letter: coverLetter,
         custom_answers: Object.keys(customAnswers).length > 0 ? customAnswers : undefined,
       });
@@ -144,8 +157,7 @@ export default function JobDetailPage() {
         setAppliedSuccess(true);
         setIsApplying(false);
       } else {
-        setAppliedSuccess(true);
-        setIsApplying(false);
+        setErrorMessage(detail || "Failed to submit application. Make sure you are signed in as a Creative.");
       }
     } finally {
       setIsSubmitting(false);
@@ -230,62 +242,63 @@ export default function JobDetailPage() {
           {/* Job Content & Details */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-8">
-              {/* Exactly What We Want */}
               <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
                 <div className="flex items-center gap-2 mb-3 text-[#7957F5]">
                   <Sparkles className="w-5 h-5" />
-                  <h2 className="text-lg font-extrabold text-[#171526]">Exactly What We Want (Scope & Goals)</h2>
+                  <h2 className="text-lg font-extrabold text-[#171526]">Role Overview & Scope</h2>
                 </div>
                 <p className="text-sm text-[#777386] leading-relaxed whitespace-pre-line">
                   {job.description}
                 </p>
               </div>
 
-              {/* Responsibilities */}
-              <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
-                <h2 className="text-lg font-bold text-[#171526] mb-4">Key Responsibilities</h2>
-                <ul className="space-y-3">
-                  {job.responsibilities.map((r, i) => (
-                    <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
-                      {r}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {job.responsibilities.length > 0 && (
+                <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
+                  <h2 className="text-lg font-bold text-[#171526] mb-4">Key Responsibilities</h2>
+                  <ul className="space-y-3">
+                    {job.responsibilities.map((r: string, i: number) => (
+                      <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
+                        {r}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-              {/* Requirements */}
-              <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
-                <h2 className="text-lg font-bold text-[#171526] mb-4">Candidate Requirements</h2>
-                <ul className="space-y-3">
-                  {job.requirements.map((req, i) => (
-                    <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
-                      {req}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              {job.requirements.length > 0 && (
+                <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
+                  <h2 className="text-lg font-bold text-[#171526] mb-4">Candidate Requirements</h2>
+                  <ul className="space-y-3">
+                    {job.requirements.map((req: string, i: number) => (
+                      <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
+                        {req}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             {/* Sidebar */}
             <div className="space-y-6">
-              {/* Required Skills */}
-              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5]">
-                <h3 className="text-sm font-bold text-[#171526] mb-3">Required Tools & Skills</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {job.skills.map((s) => (
-                    <span
-                      key={s}
-                      className="px-3 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs font-medium text-[#171526]"
-                    >
-                      {s}
-                    </span>
-                  ))}
+              {job.skills.length > 0 && (
+                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5]">
+                  <h3 className="text-sm font-bold text-[#171526] mb-3">Required Tools & Skills</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {job.skills.map((s: string) => (
+                      <span
+                        key={s}
+                        className="px-3 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs font-medium text-[#171526]"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* Verified Hiring Guarantee */}
               <div className="p-6 rounded-3xl bg-[#FCFAFF] border border-[#EEEAF5]">
                 <div className="flex items-center gap-2 mb-2 text-[#7957F5]">
                   <Sparkles className="w-4 h-4" />
@@ -294,8 +307,8 @@ export default function JobDetailPage() {
                   </span>
                 </div>
                 <p className="text-xs text-[#777386] leading-relaxed">
-                  All contracts created through Ze: Creatives benefit from guaranteed escrow
-                  payout protection, prompt client feedback, and dispute mediation.
+                  All contracts created through Ze: Creatives benefit from verified employer briefs,
+                  prompt client feedback, and platform governance.
                 </p>
               </div>
             </div>
@@ -333,7 +346,7 @@ export default function JobDetailPage() {
                     <p className="text-xs font-bold text-[#171526] uppercase tracking-wider">
                       Client Screening Questions
                     </p>
-                    {job.customQuestions.map((q, idx) => (
+                    {job.customQuestions.map((q: string, idx: number) => (
                       <div key={idx}>
                         <label className="block text-xs font-medium text-[#171526] mb-1">
                           {q}

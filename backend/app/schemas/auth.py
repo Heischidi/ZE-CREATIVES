@@ -24,6 +24,28 @@ class TokenResponse(BaseModel):
     avatar_url: Optional[str] = None
 
 
+class GoogleAuthRequest(BaseModel):
+    credential: Optional[str] = None
+    access_token: Optional[str] = None
+    role: Optional[str] = None  # "creative" | "client" when signing up a new account
+    organisation_name: Optional[str] = None
+    professional_headline: Optional[str] = None
+
+
+class GoogleAuthResponse(BaseModel):
+    needs_onboarding: bool = False
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    token_type: str = "bearer"
+    user_id: Optional[str] = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+    first_name: str = ""
+    last_name: str = ""
+    email: str = ""
+    avatar_url: Optional[str] = None
+
+
 class ActivateAccountRequest(BaseModel):
     token: str
     password: str = Field(min_length=8, max_length=128)

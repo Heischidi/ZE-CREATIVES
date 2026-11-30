@@ -6,12 +6,7 @@ import { useSearchParams } from "next/navigation";
 import {
   Search,
   MapPin,
-  Filter,
   Briefcase,
-  Clock,
-  Sparkles,
-  ChevronRight,
-  ArrowUpDown,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -29,89 +24,6 @@ const categories = [
   { label: "Photography & Film", value: "photo-film" },
 ];
 
-const mockJobs = [
-  {
-    id: "job-1",
-    title: "Senior Brand Identity Designer",
-    client_name: "Studio Ardent",
-    location: "London, UK",
-    work_arrangement: "remote",
-    employment_type: "contract",
-    experience_level: "senior",
-    category_name: "Brand & Visual Identity",
-    salary_min: 95000,
-    salary_max: 120000,
-    currency: "USD",
-    skills: [{ name: "Figma" }, { name: "Brand Guidelines" }, { name: "Typography" }, { name: "Art Direction" }],
-    is_featured: true,
-    created_at: "2026-10-28T12:00:00Z",
-  },
-  {
-    id: "job-2",
-    title: "Lead 3D Motion Graphic Artist",
-    client_name: "Nova Kinetic",
-    location: "New York, USA",
-    work_arrangement: "hybrid",
-    employment_type: "full_time",
-    experience_level: "lead",
-    category_name: "3D Art & Motion Design",
-    salary_min: 130000,
-    salary_max: 160000,
-    currency: "USD",
-    skills: [{ name: "Cinema 4D" }, { name: "Houdini" }, { name: "Octane" }, { name: "After Effects" }],
-    is_featured: true,
-    created_at: "2026-10-29T15:30:00Z",
-  },
-  {
-    id: "job-3",
-    title: "Design System & UI Specialist",
-    client_name: "Aura Health",
-    location: "Berlin, Germany",
-    work_arrangement: "remote",
-    employment_type: "freelance",
-    experience_level: "mid",
-    category_name: "UI / UX & Product Design",
-    salary_min: 85000,
-    salary_max: 105000,
-    currency: "USD",
-    skills: [{ name: "Design Systems" }, { name: "Tokens" }, { name: "Figma" }, { name: "Accessibility" }],
-    is_featured: false,
-    created_at: "2026-10-30T09:15:00Z",
-  },
-  {
-    id: "job-4",
-    title: "Creative Director — Fashion & Editorial",
-    client_name: "Vogue Collective",
-    location: "Paris, France",
-    work_arrangement: "on_site",
-    employment_type: "full_time",
-    experience_level: "director",
-    category_name: "Art Direction & Creative Strategy",
-    salary_min: 150000,
-    salary_max: 190000,
-    currency: "EUR",
-    skills: [{ name: "Fashion Direction" }, { name: "Print Production" }, { name: "Campaign Strategy" }],
-    is_featured: true,
-    created_at: "2026-10-31T11:00:00Z",
-  },
-  {
-    id: "job-5",
-    title: "Senior Product Illustrator & Concept Artist",
-    client_name: "Hyperion Labs",
-    location: "San Francisco, USA",
-    work_arrangement: "remote",
-    employment_type: "full_time",
-    experience_level: "senior",
-    category_name: "Illustration & Concept Art",
-    salary_min: 110000,
-    salary_max: 140000,
-    currency: "USD",
-    skills: [{ name: "Digital Painting" }, { name: "Character Design" }, { name: "Storyboarding" }],
-    is_featured: false,
-    created_at: "2026-10-27T16:20:00Z",
-  },
-];
-
 function JobsPageContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get("search") || "";
@@ -121,8 +33,8 @@ function JobsPageContent() {
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [workArrangement, setWorkArrangement] = useState("");
   const [employmentType, setEmploymentType] = useState("");
-  const [jobs, setJobs] = useState(mockJobs);
-  const [isLoading, setIsLoading] = useState(false);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function fetchJobs() {
@@ -134,27 +46,9 @@ function JobsPageContent() {
           work_arrangement: workArrangement || undefined,
           employment_type: employmentType || undefined,
         });
-        if (res.data?.items && res.data.items.length > 0) {
-          setJobs(res.data.items);
-        } else {
-          // Fallback filter on mock data for client demo
-          const filtered = mockJobs.filter((j) => {
-            if (search && !j.title.toLowerCase().includes(search.toLowerCase())) return false;
-            if (workArrangement && j.work_arrangement !== workArrangement) return false;
-            if (employmentType && j.employment_type !== employmentType) return false;
-            return true;
-          });
-          setJobs(filtered);
-        }
-      } catch (err) {
-        // Fallback filter on mock data
-        const filtered = mockJobs.filter((j) => {
-          if (search && !j.title.toLowerCase().includes(search.toLowerCase())) return false;
-          if (workArrangement && j.work_arrangement !== workArrangement) return false;
-          if (employmentType && j.employment_type !== employmentType) return false;
-          return true;
-        });
-        setJobs(filtered);
+        setJobs(Array.isArray(res.data?.items) ? res.data.items : []);
+      } catch {
+        setJobs([]);
       } finally {
         setIsLoading(false);
       }
@@ -168,7 +62,7 @@ function JobsPageContent() {
       <Navbar />
 
       <main className="flex-1 pt-24 pb-20">
-        {/* Header Header Banner */}
+        {/* Header Banner */}
         <section className="bg-white border-b border-[#EEEAF5] py-12">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <Badge variant="secondary" className="mb-3">
@@ -278,14 +172,17 @@ function JobsPageContent() {
                   </Link>
 
                   <div className="flex flex-wrap gap-1.5 mt-3">
-                    {job.skills?.map((s) => (
-                      <span
-                        key={s.name}
-                        className="px-2.5 py-0.5 rounded-md bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-medium text-[#777386]"
-                      >
-                        {s.name}
-                      </span>
-                    ))}
+                    {job.skills?.map((s: any) => {
+                      const label = typeof s === "string" ? s : s.name;
+                      return (
+                        <span
+                          key={label}
+                          className="px-2.5 py-0.5 rounded-md bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-medium text-[#777386]"
+                        >
+                          {label}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -304,12 +201,12 @@ function JobsPageContent() {
               </div>
             ))}
 
-            {jobs.length === 0 && (
+            {!isLoading && jobs.length === 0 && (
               <div className="text-center py-16 bg-white rounded-2xl border border-[#EEEAF5]">
                 <Briefcase className="w-12 h-12 text-[#777386]/40 mx-auto mb-3" />
-                <h3 className="text-lg font-bold text-[#171526]">No positions found</h3>
+                <h3 className="text-lg font-bold text-[#171526]">No positions posted yet</h3>
                 <p className="text-xs text-[#777386] mt-1">
-                  Try adjusting your search query or discipline filter.
+                  Check back soon or sign up as a Client to post a creative role.
                 </p>
               </div>
             )}

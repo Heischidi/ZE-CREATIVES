@@ -64,6 +64,14 @@ api.interceptors.response.use(
 export const authApi = {
   login: (email: string, password: string) =>
     api.post("/auth/login", { email, password }),
+  getGoogleConfig: () => api.get("/auth/google/config"),
+  googleAuth: (data: {
+    credential?: string;
+    access_token?: string;
+    role?: "creative" | "client";
+    organisation_name?: string;
+    professional_headline?: string;
+  }) => api.post("/auth/google", data),
   refresh: (refresh_token: string) =>
     api.post("/auth/refresh", { refresh_token }),
   activate: (

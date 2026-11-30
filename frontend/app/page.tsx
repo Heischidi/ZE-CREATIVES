@@ -1,24 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
-  Sparkles,
   Search,
-  ArrowRight,
-  ShieldCheck,
-  CheckCircle2,
   Briefcase,
-  Users,
-  Compass,
-  Star,
   MapPin,
-  Clock,
   Layers,
-  ChevronRight,
   Palette,
   Camera,
   Film,
@@ -26,19 +15,19 @@ import {
   Code,
   Music,
   Scissors,
-  Check,
-  Heart,
   Bookmark,
-  Share2,
   Target,
   Zap,
   CreditCard,
   UserPlus,
   FileCheck,
   Award,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { publicApi } from "@/lib/api";
 
 const disciplinePills = [
   { name: "Design", icon: Palette, slug: "design" },
@@ -51,102 +40,6 @@ const disciplinePills = [
   { name: "Development", icon: Code, slug: "development" },
 ];
 
-const featuredOpportunities = [
-  {
-    id: "job-1",
-    title: "Graphic Designer",
-    company: "Nova Studio",
-    companyAvatar: "https://images.unsplash.com/photo-1572044162444-ad60f128bdea?w=100&auto=format&fit=crop&q=80",
-    image: "/images/hero-sculpture.jpg",
-    category: "Design",
-    type: "Full-time",
-    location: "Lagos, Nigeria · Remote ok",
-    salary: "$800 - $1,200/mo",
-    postedDate: "Posted 2 days ago",
-  },
-  {
-    id: "job-2",
-    title: "Video Editor",
-    company: "Lumina Media",
-    companyAvatar: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80",
-    image: "/images/job_camera.jpg",
-    category: "Video",
-    type: "Contract",
-    location: "Abuja, Nigeria · Remote",
-    salary: "$500 - $900/mo",
-    postedDate: "Posted 3 days ago",
-  },
-  {
-    id: "job-3",
-    title: "Illustrator",
-    company: "Vibe Brands",
-    companyAvatar: "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?w=100&auto=format&fit=crop&q=80",
-    image: "/images/hero-sculpture.jpg",
-    category: "Illustration",
-    type: "Featured",
-    location: "Lagos, Nigeria · Remote",
-    salary: "$200 - $600/project",
-    postedDate: "Posted 4 days ago",
-  },
-  {
-    id: "job-4",
-    title: "Frontend Developer (React)",
-    company: "Orbit Tech",
-    companyAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
-    image: "/images/job_ribbons.jpg",
-    category: "Development",
-    type: "Full-time",
-    location: "Remote",
-    salary: "$2k - $3.5k/mo",
-    postedDate: "Posted 5 days ago",
-  },
-];
-
-const featuredCreatives = [
-  {
-    id: "cr-1",
-    name: "Ada Okator",
-    role: "Graphic Designer",
-    location: "Lagos, Nigeria",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "cr-2",
-    name: "Daniel Kalu",
-    role: "Photographer",
-    location: "Abuja, Nigeria",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "cr-3",
-    name: "Tomi Adebayo",
-    role: "UI/UX Designer",
-    location: "Lagos, Nigeria",
-    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "cr-4",
-    name: "Chisom Eze",
-    role: "Illustrator",
-    location: "Remote",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "cr-5",
-    name: "Nnamdi Martins",
-    role: "Video Editor",
-    location: "Lagos, Nigeria",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "cr-6",
-    name: "Zara Yusuf",
-    role: "Writer",
-    location: "Remote",
-    avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400&auto=format&fit=crop&q=80",
-  },
-];
-
 export default function HomePage() {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
@@ -154,6 +47,35 @@ export default function HomePage() {
   const [location, setLocation] = useState("");
   const [remoteOnly, setRemoteOnly] = useState(false);
   const [savedJobs, setSavedJobs] = useState<Record<string, boolean>>({});
+
+  const [featuredJobs, setFeaturedJobs] = useState<any[]>([]);
+  const [featuredCreatives, setFeaturedCreatives] = useState<any[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+
+  useEffect(() => {
+    async function loadLiveContent() {
+      setIsLoadingData(true);
+      try {
+        const [jobsRes, creativesRes] = await Promise.allSettled([
+          publicApi.getJobs({ page_size: 4 }),
+          publicApi.getCreatives({ page_size: 6 }),
+        ]);
+
+        if (jobsRes.status === "fulfilled" && Array.isArray(jobsRes.value.data?.items)) {
+          setFeaturedJobs(jobsRes.value.data.items.slice(0, 4));
+        }
+        if (creativesRes.status === "fulfilled" && Array.isArray(creativesRes.value.data?.items)) {
+          setFeaturedCreatives(creativesRes.value.data.items.slice(0, 6));
+        }
+      } catch {
+        // Keep empty arrays when no live items exist
+      } finally {
+        setIsLoadingData(false);
+      }
+    }
+
+    loadLiveContent();
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,6 +90,8 @@ export default function HomePage() {
   const toggleSaveJob = (id: string) => {
     setSavedJobs((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const heroJob = featuredJobs.length > 0 ? featuredJobs[0] : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
@@ -288,32 +212,17 @@ export default function HomePage() {
                 })}
               </div>
 
-              {/* Social Proof Avatar Stack */}
-              <div className="flex items-center gap-3">
-                <div className="flex -space-x-2 overflow-hidden">
-                  <img
-                    className="inline-block h-8 w-8 rounded-full ring-2 ring-white object-cover"
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                    alt="Creative 1"
-                  />
-                  <img
-                    className="inline-block h-8 w-8 rounded-full ring-2 ring-white object-cover"
-                    src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80"
-                    alt="Creative 2"
-                  />
-                  <img
-                    className="inline-block h-8 w-8 rounded-full ring-2 ring-white object-cover"
-                    src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80"
-                    alt="Creative 3"
-                  />
-                </div>
-                <span className="text-xs font-medium text-[#777386]">
-                  <strong className="text-[#171526] font-semibold">12K+</strong> creatives & clients already on ZE:creatives
+              {/* Verified Network Trust Line */}
+              <div className="flex items-center gap-2.5 text-xs font-medium text-[#777386]">
+                <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
+                <span>
+                  Vetted creative professionals & verified brand partners on{" "}
+                  <strong className="text-[#171526] font-semibold">ZE:creatives</strong>
                 </span>
               </div>
             </div>
 
-            {/* Right Column (3D Organic Sculpture Artwork + Pinned Job Card) */}
+            {/* Right Column (3D Organic Sculpture Artwork + Dynamic or Network Card) */}
             <div className="lg:col-span-5 relative flex justify-center lg:justify-end">
               <div className="relative w-full max-w-[520px]">
                 {/* 3D Botanical Sculpture */}
@@ -325,41 +234,74 @@ export default function HomePage() {
                   />
                 </div>
 
-                {/* Pinned Glassmorphic Job Card */}
-                <div className="absolute top-10 right-2 sm:-right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#EEEAF5] shadow-[0_16px_36px_rgba(0,0,0,0.1)] w-64 animate-fade-in">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
+                {/* Pinned Glassmorphic Card (Live Job if available, else Network Invitation Card) */}
+                {heroJob ? (
+                  <div className="absolute top-10 right-2 sm:-right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#EEEAF5] shadow-[0_16px_36px_rgba(0,0,0,0.1)] w-64 animate-fade-in">
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-5 h-5 rounded-md bg-[#7957F5] flex items-center justify-center text-white text-[10px]">
+                          ✦
+                        </div>
+                        <span className="text-xs font-bold text-[#171526] truncate">
+                          {heroJob.client_name || "Verified Client"}
+                        </span>
+                      </div>
+                      <Bookmark className="w-3.5 h-3.5 text-[#777386] hover:text-[#7957F5] cursor-pointer" />
+                    </div>
+
+                    <h3 className="text-sm font-semibold text-[#171526] mb-1 truncate">
+                      {heroJob.title}
+                    </h3>
+
+                    <div className="flex items-center gap-1.5 text-[11px] text-[#777386] mb-2.5">
+                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span className="capitalize">
+                        {String(heroJob.employment_type || "Full-time").replace("_", " ")}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-[#EEEAF5]">
+                      <span className="text-[11px] text-[#777386] flex items-center gap-1 truncate">
+                        <MapPin className="w-3 h-3" /> {heroJob.location || "Remote"}
+                      </span>
+                      <Link
+                        href={`/jobs/${heroJob.id}`}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#7957F5] text-white text-[11px] font-medium hover:bg-[#6844e3] transition-colors"
+                      >
+                        View job ➔
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="absolute top-10 right-2 sm:-right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#EEEAF5] shadow-[0_16px_36px_rgba(0,0,0,0.1)] w-64 animate-fade-in">
+                    <div className="flex items-center gap-2 mb-2">
                       <div className="w-5 h-5 rounded-md bg-[#7957F5] flex items-center justify-center text-white text-[10px]">
                         ✦
                       </div>
-                      <span className="text-xs font-bold text-[#171526]">PixelForge</span>
+                      <span className="text-xs font-bold text-[#171526]">ZE: Vetted Network</span>
                     </div>
-                    <Bookmark className="w-3.5 h-3.5 text-[#777386] hover:text-[#7957F5] cursor-pointer" />
+                    <h3 className="text-sm font-semibold text-[#171526] mb-1">
+                      Join or Hire Creative Talent
+                    </h3>
+                    <p className="text-[11px] text-[#777386] mb-3">
+                      Sign up as a Creative or Client to publish roles and portfolios.
+                    </p>
+                    <div className="flex items-center justify-between pt-2 border-t border-[#EEEAF5]">
+                      <Link
+                        href="/apply/creative"
+                        className="text-[11px] font-semibold text-[#7957F5] hover:underline"
+                      >
+                        Join as Creative
+                      </Link>
+                      <Link
+                        href="/apply/client"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#7957F5] text-white text-[11px] font-medium hover:bg-[#6844e3] transition-colors"
+                      >
+                        Hire Talent ➔
+                      </Link>
+                    </div>
                   </div>
-
-                  <h3 className="text-sm font-semibold text-[#171526] mb-1">
-                    UI/UX Designer
-                  </h3>
-
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#777386] mb-2.5">
-                    <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>Full-time</span>
-                    <span>·</span>
-                    <span>$3k - $5k/mo</span>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-[#EEEAF5]">
-                    <span className="text-[11px] text-[#777386] flex items-center gap-1">
-                      <MapPin className="w-3 h-3" /> Remote
-                    </span>
-                    <Link
-                      href="/jobs/job-1"
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#7957F5] text-white text-[11px] font-medium hover:bg-[#6844e3] transition-colors"
-                    >
-                      View job ➔
-                    </Link>
-                  </div>
-                </div>
+                )}
 
                 {/* Handwritten Annotation Note */}
                 <div className="absolute -bottom-6 right-8 hidden sm:flex items-center gap-2">
@@ -380,7 +322,7 @@ export default function HomePage() {
                 Featured opportunities
               </h2>
               <p className="text-sm text-[#777386] mt-1">
-                Handpicked jobs from top brands looking for creative talent.
+                Verified creative positions posted by approved client organisations.
               </p>
             </div>
             <Link
@@ -391,77 +333,98 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {featuredOpportunities.map((job) => (
-              <div
-                key={job.id}
-                className="group bg-white rounded-2xl border border-[#EEEAF5] overflow-hidden shadow-[0_4px_18px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_28px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col"
-              >
-                {/* Thumbnail Art */}
-                <div className="relative h-44 w-full overflow-hidden bg-[#F8E7F0]/30">
-                  <img
-                    src={job.image}
-                    alt={job.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <button
-                    onClick={() => toggleSaveJob(job.id)}
-                    className="absolute top-3 right-3 p-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm text-[#777386] hover:text-[#7957F5] transition-colors"
-                  >
-                    <Bookmark
-                      className={`w-4 h-4 ${
-                        savedJobs[job.id] ? "fill-[#7957F5] text-[#7957F5]" : ""
-                      }`}
+          {featuredJobs.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {featuredJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="group bg-white rounded-2xl border border-[#EEEAF5] overflow-hidden shadow-[0_4px_18px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_28px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col"
+                >
+                  {/* Thumbnail Art */}
+                  <div className="relative h-44 w-full overflow-hidden bg-[#F8E7F0]/30">
+                    <img
+                      src="/images/hero-sculpture.jpg"
+                      alt={job.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                  </button>
-                </div>
-
-                {/* Card Body */}
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    {/* Company */}
-                    <div className="flex items-center gap-2 mb-2">
-                      <img
-                        src={job.companyAvatar}
-                        alt={job.company}
-                        className="w-5 h-5 rounded-full object-cover"
+                    <button
+                      onClick={() => toggleSaveJob(job.id)}
+                      className="absolute top-3 right-3 p-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm text-[#777386] hover:text-[#7957F5] transition-colors"
+                    >
+                      <Bookmark
+                        className={`w-4 h-4 ${
+                          savedJobs[job.id] ? "fill-[#7957F5] text-[#7957F5]" : ""
+                        }`}
                       />
-                      <span className="text-xs font-medium text-[#777386]">
-                        {job.company}
-                      </span>
-                    </div>
-
-                    {/* Job Title */}
-                    <h3 className="text-base font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors mb-3 line-clamp-1">
-                      <Link href={`/jobs/${job.id}`}>{job.title}</Link>
-                    </h3>
-
-                    {/* Tags */}
-                    <div className="flex items-center gap-2 mb-3">
-                      <span className="px-2.5 py-1 rounded-full bg-[#F8E7F0] text-[#7957F5] text-[11px] font-semibold">
-                        {job.category}
-                      </span>
-                      <span className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#777386] text-[11px]">
-                        {job.type}
-                      </span>
-                    </div>
-
-                    {/* Location */}
-                    <p className="text-xs text-[#777386] flex items-center gap-1 mb-4">
-                      <MapPin className="w-3.5 h-3.5" />
-                      {job.location}
-                    </p>
+                    </button>
                   </div>
 
-                  {/* Footer */}
-                  <div className="pt-3 border-t border-[#EEEAF5] flex items-center justify-between text-xs">
-                    <span className="font-bold text-[#171526]">{job.salary}</span>
-                    <span className="text-[11px] text-[#777386]">{job.postedDate}</span>
+                  {/* Card Body */}
+                  <div className="p-5 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <div className="w-5 h-5 rounded-full bg-[#E9DFFF] text-[#7957F5] flex items-center justify-center text-[10px] font-bold">
+                          {(job.client_name || "C")[0]}
+                        </div>
+                        <span className="text-xs font-medium text-[#777386] truncate">
+                          {job.client_name || "Verified Employer"}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors mb-3 line-clamp-1">
+                        <Link href={`/jobs/${job.id}`}>{job.title}</Link>
+                      </h3>
+
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="px-2.5 py-1 rounded-full bg-[#F8E7F0] text-[#7957F5] text-[11px] font-semibold">
+                          {job.category_name || "Creative"}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#777386] text-[11px] capitalize">
+                          {String(job.employment_type || "contract").replace("_", " ")}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-[#777386] flex items-center gap-1 mb-4">
+                        <MapPin className="w-3.5 h-3.5" />
+                        {job.location || "Remote"}
+                      </p>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#EEEAF5] flex items-center justify-between text-xs">
+                      <span className="font-bold text-[#171526]">
+                        {job.salary_min && job.salary_max
+                          ? `$${(job.salary_min / 1000).toFixed(0)}k - $${(job.salary_max / 1000).toFixed(0)}k`
+                          : "Competitive"}
+                      </span>
+                      <span className="text-[11px] text-[#777386]">
+                        {job.created_at ? new Date(job.created_at).toLocaleDateString() : "Active"}
+                      </span>
+                    </div>
                   </div>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-white border border-[#EEEAF5] p-12 text-center shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-[#F8E7F0] text-[#7957F5] flex items-center justify-center mx-auto mb-3">
+                <Briefcase className="w-5 h-5" />
               </div>
-            ))}
-          </div>
+              <h3 className="text-base font-bold text-[#171526]">
+                {isLoadingData ? "Loading live opportunities..." : "No active job postings yet"}
+              </h3>
+              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
+                Approved clients and brands can publish new creative roles directly from their Client Workspace.
+              </p>
+              <div className="mt-5">
+                <Link
+                  href="/apply/client"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-xs font-semibold hover:bg-black transition-all"
+                >
+                  Post the First Job ➔
+                </Link>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ─── FEATURED CREATIVES ──────────────────────────────────────────── */}
@@ -472,7 +435,7 @@ export default function HomePage() {
                 Featured creatives
               </h2>
               <p className="text-sm text-[#777386] mt-1">
-                Explore talented creatives ready to bring your vision to life.
+                Explore vetted creatives ready to bring your vision to life.
               </p>
             </div>
             <Link
@@ -483,35 +446,66 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-            {featuredCreatives.map((creative) => (
-              <Link
-                key={creative.id}
-                href={`/creatives/${creative.id}`}
-                className="group bg-white rounded-2xl border border-[#EEEAF5] p-3 text-center shadow-[0_2px_10px_rgba(0,0,0,0.02)] hover:shadow-[0_10px_24px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col items-center"
-              >
-                {/* Portrait Image */}
-                <div className="w-full aspect-square rounded-xl overflow-hidden mb-3 bg-[#F8E7F0]/30">
-                  <img
-                    src={creative.avatar}
-                    alt={creative.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                </div>
+          {featuredCreatives.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+              {featuredCreatives.map((creative) => {
+                const fullName =
+                  `${creative.first_name || ""} ${creative.last_name || ""}`.trim() || "Creative";
+                return (
+                  <Link
+                    key={creative.id}
+                    href={`/creatives/${creative.id}`}
+                    className="group bg-white rounded-2xl border border-[#EEEAF5] p-3 text-center shadow-[0_2px_10px_rgba(0,0,0,0.02)] hover:shadow-[0_10px_24px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col items-center"
+                  >
+                    <div className="w-full aspect-square rounded-xl overflow-hidden mb-3 bg-[#E9DFFF]/50 flex items-center justify-center">
+                      {creative.avatar_url ? (
+                        <img
+                          src={creative.avatar_url}
+                          alt={fullName}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <span className="text-2xl font-extrabold text-[#7957F5]">
+                          {fullName[0]}
+                        </span>
+                      )}
+                    </div>
 
-                <h3 className="text-sm font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors line-clamp-1">
-                  {creative.name}
-                </h3>
-                <p className="text-[11px] text-[#777386] mt-0.5 mb-1 line-clamp-1">
-                  {creative.role}
-                </p>
-                <p className="text-[10px] text-[#777386]/80 flex items-center gap-1">
-                  <MapPin className="w-2.5 h-2.5" />
-                  {creative.location}
-                </p>
-              </Link>
-            ))}
-          </div>
+                    <h3 className="text-sm font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors line-clamp-1">
+                      {fullName}
+                    </h3>
+                    <p className="text-[11px] text-[#777386] mt-0.5 mb-1 line-clamp-1">
+                      {creative.headline || creative.category_name || "Creative Specialist"}
+                    </p>
+                    <p className="text-[10px] text-[#777386]/80 flex items-center gap-1">
+                      <MapPin className="w-2.5 h-2.5" />
+                      {creative.location || "Remote"}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-3xl bg-white border border-[#EEEAF5] p-12 text-center shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-[#E9DFFF] text-[#7957F5] flex items-center justify-center mx-auto mb-3">
+                <Users className="w-5 h-5" />
+              </div>
+              <h3 className="text-base font-bold text-[#171526]">
+                {isLoadingData ? "Loading creative roster..." : "No creatives published yet"}
+              </h3>
+              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
+                Sign up or apply as a Creative to showcase your verified portfolio on the ZE:creatives roster.
+              </p>
+              <div className="mt-5">
+                <Link
+                  href="/apply/creative"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#7957F5] text-white text-xs font-semibold hover:bg-[#6844e3] transition-all"
+                >
+                  Apply as a Creative ➔
+                </Link>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* ─── FOR EMPLOYERS BANNER ─────────────────────────────────────────── */}
@@ -537,10 +531,10 @@ export default function HomePage() {
                     Post a job ➔
                   </Link>
                   <Link
-                    href="/pricing"
+                    href="/creatives"
                     className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-white border border-[#EEEAF5] text-[#171526] text-sm font-medium hover:border-[#7957F5] hover:text-[#7957F5] transition-all"
                   >
-                    Learn more
+                    Browse talent
                   </Link>
                 </div>
               </div>

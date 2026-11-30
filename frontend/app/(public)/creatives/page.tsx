@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Film,
   Image as ImageIcon,
+  Users,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -26,111 +27,14 @@ const categories = [
   "Photography & Film",
 ];
 
-const mockCreatives = [
-  {
-    id: "cr-1",
-    name: "Elena Rostova",
-    headline: "Senior Visual Designer & Typographer",
-    category: "Brand & Identity",
-    location: "Zurich, CH",
-    rate: "$95/hr",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80",
-    tags: ["Editorial", "Luxury Branding", "Typography", "Figma"],
-    availability: "Available Now",
-    rating: 4.95,
-    portfolioUrl: "https://elenarostova.design",
-    hasVideoReel: true,
-    photoCount: 6,
-  },
-  {
-    id: "cr-2",
-    name: "Marcus Vance",
-    headline: "Houdini 3D Artist & Motion Director",
-    category: "3D & Motion",
-    location: "Los Angeles, US",
-    rate: "$120/hr",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=600&auto=format&fit=crop&q=80",
-    tags: ["3D Motion", "Houdini", "CGI", "Octane"],
-    availability: "Available Now",
-    rating: 5.0,
-    portfolioUrl: "https://marcusvance3d.art",
-    hasVideoReel: true,
-    photoCount: 8,
-  },
-  {
-    id: "cr-3",
-    name: "Aisha Kamau",
-    headline: "Digital Product Designer & Creative Lead",
-    category: "UI / UX Design",
-    location: "Nairobi / Remote",
-    rate: "$85/hr",
-    avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=600&auto=format&fit=crop&q=80",
-    tags: ["Fintech UI", "Design Systems", "Mobile", "Prototyping"],
-    availability: "Taking Inquiries",
-    rating: 4.92,
-    portfolioUrl: "https://aishakamau.design",
-    hasVideoReel: false,
-    photoCount: 12,
-  },
-  {
-    id: "cr-4",
-    name: "Julien Mercer",
-    headline: "Fashion & Commercial Film Director",
-    category: "Photography & Film",
-    location: "Paris, FR",
-    rate: "$140/hr",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=600&auto=format&fit=crop&q=80",
-    tags: ["Cinematography", "Color Grading", "DaVinci", "Commercial"],
-    availability: "Available Now",
-    rating: 4.98,
-    portfolioUrl: "https://julienmercerfilms.com",
-    hasVideoReel: true,
-    photoCount: 15,
-  },
-  {
-    id: "cr-5",
-    name: "Sofia Chen",
-    headline: "Illustrator & Worldbuilder",
-    category: "Illustration",
-    location: "Toronto, CA",
-    rate: "$75/hr",
-    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop&q=80",
-    tags: ["Visual Storytelling", "Concept Art", "Procreate", "Editorial"],
-    availability: "Available Now",
-    rating: 4.88,
-    portfolioUrl: "https://sofiachen.art",
-    hasVideoReel: false,
-    photoCount: 14,
-  },
-  {
-    id: "cr-6",
-    name: "Liam O'Connor",
-    headline: "Creative Strategy & Brand Positioning Lead",
-    category: "Art Direction",
-    location: "Dublin / London",
-    rate: "$110/hr",
-    avatar: "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80",
-    cover: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=600&auto=format&fit=crop&q=80",
-    tags: ["Brand Architecture", "Creative Strategy", "Copywriting", "Art Direction"],
-    availability: "Taking Inquiries",
-    rating: 4.96,
-    portfolioUrl: "https://liamoconnor.agency",
-    hasVideoReel: false,
-    photoCount: 9,
-  },
-];
-
 export default function CreativesDirectoryPage() {
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All Disciplines");
-  const [creatives, setCreatives] = useState(mockCreatives);
+  const [creatives, setCreatives] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    setIsLoading(true);
     publicApi
       .getCreatives()
       .then((res) => {
@@ -144,40 +48,36 @@ export default function CreativesDirectoryPage() {
               id: c.id,
               name: fullName,
               headline: c.headline || "Verified Creative Specialist",
-              category: c.category_name || "Brand & Identity",
+              category: c.category_name || "Creative Craft",
               location: c.location || "Remote",
-              rate: c.hourly_rate ? `$${c.hourly_rate}/hr` : "$95/hr",
-              avatar:
-                c.avatar_url ||
-                "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-              cover:
-                c.cover_image_url ||
-                "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80",
+              rate: c.hourly_rate ? `$${c.hourly_rate}/hr` : "Contact for Rate",
+              avatar: c.avatar_url || "",
+              cover: c.cover_image_url || "/images/hero-sculpture.jpg",
               tags:
                 Array.isArray(c.skills) && c.skills.length > 0
                   ? c.skills.map((s: any) => s.name).slice(0, 4)
-                  : ["Brand Identity", "Typography", "Craft"],
+                  : [],
               availability:
                 c.availability_status === "available"
                   ? "Available Now"
                   : c.availability_status === "open_to_offers"
                   ? "Taking Inquiries"
                   : "Booked",
-              rating: 4.98,
-              portfolioUrl: c.portfolio_url || "https://elenarostova.design",
+              portfolioUrl: c.portfolio_url || "",
               hasVideoReel: hasVideo,
-              photoCount: Math.max(projs.length, 4),
+              photoCount: projs.length,
             };
           });
-          const liveNames = new Set(mappedLive.map((m: any) => m.name.toLowerCase()));
-          const remainingMocks = mockCreatives.filter(
-            (m) => !liveNames.has(m.name.toLowerCase())
-          );
-          setCreatives([...mappedLive, ...remainingMocks]);
+          setCreatives(mappedLive);
+        } else {
+          setCreatives([]);
         }
       })
       .catch(() => {
-        // Keep mock fallback
+        setCreatives([]);
+      })
+      .finally(() => {
+        setIsLoading(false);
       });
   }, []);
 
@@ -189,7 +89,10 @@ export default function CreativesDirectoryPage() {
     ) {
       return false;
     }
-    if (selectedCategory !== "All Disciplines" && !cr.category.toLowerCase().includes(selectedCategory.split(" ")[0].toLowerCase())) {
+    if (
+      selectedCategory !== "All Disciplines" &&
+      !cr.category.toLowerCase().includes(selectedCategory.split(" ")[0].toLowerCase())
+    ) {
       return false;
     }
     return true;
@@ -246,102 +149,129 @@ export default function CreativesDirectoryPage() {
             Showing <span className="text-[#171526]">{filteredCreatives.length}</span> verified creatives
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredCreatives.map((cr) => (
-              <div
-                key={cr.id}
-                className="rounded-3xl overflow-hidden bg-white border border-[#EEEAF5] hover:border-[#7957F5] hover:shadow-xl transition-all duration-300 flex flex-col"
-              >
-                {/* Cover Image */}
-                <div className="h-44 w-full relative overflow-hidden bg-zinc-100">
-                  <img
-                    src={cr.cover}
-                    alt={cr.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute top-3 right-3">
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/90 backdrop-blur-md text-emerald-700 shadow-sm">
-                      {cr.availability}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Profile Card Body */}
-                <div className="p-6 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center gap-3 -mt-12 mb-3 relative">
-                      <img
-                        src={cr.avatar}
-                        alt={cr.name}
-                        className="w-16 h-16 rounded-full border-4 border-white object-cover shadow-md"
-                      />
-                      <div className="pt-6">
-                        <h3 className="font-bold text-[#171526] text-base flex items-center gap-1.5">
-                          {cr.name}
-                          <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
-                        </h3>
-                        <span className="text-xs text-[#777386] flex items-center gap-1">
-                          <MapPin className="w-3 h-3" /> {cr.location}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-xs font-semibold text-[#171526] mb-1">{cr.headline}</p>
-                    <p className="text-xs text-[#7957F5] font-medium mb-3">{cr.category}</p>
-
-                    <div className="flex flex-wrap gap-1 mb-3">
-                      {cr.tags.map((tag: string) => (
-                        <span
-                          key={tag}
-                          className="px-2.5 py-0.5 rounded-md bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] text-[#777386]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    {/* Media & External Portfolio Badges */}
-                    <div className="pt-2 border-t border-[#EEEAF5]/60 mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {cr.hasVideoReel && (
-                          <span className="flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                            <Film className="w-3 h-3" /> Video Reel
-                          </span>
-                        )}
-                        <span className="flex items-center gap-1 text-[10px] font-semibold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-md">
-                          <ImageIcon className="w-3 h-3" /> {cr.photoCount} Works
-                        </span>
-                      </div>
-
-                      {cr.portfolioUrl && (
-                        <a
-                          href={cr.portfolioUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="text-[11px] font-bold text-[#7957F5] hover:underline flex items-center gap-1"
-                        >
-                          Portfolio <ExternalLink className="w-3 h-3" />
-                        </a>
-                      )}
+          {filteredCreatives.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {filteredCreatives.map((cr) => (
+                <div
+                  key={cr.id}
+                  className="rounded-3xl overflow-hidden bg-white border border-[#EEEAF5] hover:border-[#7957F5] hover:shadow-xl transition-all duration-300 flex flex-col"
+                >
+                  {/* Cover Image */}
+                  <div className="h-44 w-full relative overflow-hidden bg-zinc-100">
+                    <img
+                      src={cr.cover}
+                      alt={cr.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute top-3 right-3">
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/90 backdrop-blur-md text-emerald-700 shadow-sm">
+                        {cr.availability}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-[#EEEAF5] flex items-center justify-between">
+                  {/* Profile Card Body */}
+                  <div className="p-6 flex-1 flex flex-col justify-between">
                     <div>
-                      <span className="text-xs text-[#777386] block">Starting at</span>
-                      <span className="text-base font-extrabold text-[#7957F5]">{cr.rate}</span>
+                      <div className="flex items-center gap-3 -mt-12 mb-3 relative">
+                        {cr.avatar ? (
+                          <img
+                            src={cr.avatar}
+                            alt={cr.name}
+                            className="w-16 h-16 rounded-full border-4 border-white object-cover shadow-md bg-white"
+                          />
+                        ) : (
+                          <div className="w-16 h-16 rounded-full border-4 border-white bg-[#7957F5] text-white flex items-center justify-center font-extrabold text-xl shadow-md">
+                            {cr.name[0]}
+                          </div>
+                        )}
+                        <div className="pt-6">
+                          <h3 className="font-bold text-[#171526] text-base flex items-center gap-1.5">
+                            {cr.name}
+                            <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
+                          </h3>
+                          <span className="text-xs text-[#777386] flex items-center gap-1">
+                            <MapPin className="w-3 h-3" /> {cr.location}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-xs font-semibold text-[#171526] mb-1">{cr.headline}</p>
+                      <p className="text-xs text-[#7957F5] font-medium mb-3">{cr.category}</p>
+
+                      {cr.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {cr.tags.map((tag: string) => (
+                            <span
+                              key={tag}
+                              className="px-2.5 py-0.5 rounded-md bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] text-[#777386]"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Media & External Portfolio Badges */}
+                      <div className="pt-2 border-t border-[#EEEAF5]/60 mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          {cr.hasVideoReel && (
+                            <span className="flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                              <Film className="w-3 h-3" /> Video Reel
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1 text-[10px] font-semibold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-md">
+                            <ImageIcon className="w-3 h-3" /> {cr.photoCount} Works
+                          </span>
+                        </div>
+
+                        {cr.portfolioUrl && (
+                          <a
+                            href={cr.portfolioUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-[11px] font-bold text-[#7957F5] hover:underline flex items-center gap-1"
+                          >
+                            Portfolio <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    <Link href={`/creatives/${cr.id}`}>
-                      <Button size="sm" variant="secondary" className="rounded-full">
-                        View Portfolio
-                      </Button>
-                    </Link>
+
+                    <div className="pt-4 border-t border-[#EEEAF5] flex items-center justify-between">
+                      <div>
+                        <span className="text-xs text-[#777386] block">Starting at</span>
+                        <span className="text-base font-extrabold text-[#7957F5]">{cr.rate}</span>
+                      </div>
+                      <Link href={`/creatives/${cr.id}`}>
+                        <Button size="sm" variant="secondary" className="rounded-full">
+                          View Portfolio
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
                 </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-16 bg-white rounded-3xl border border-[#EEEAF5]">
+              <Users className="w-12 h-12 text-[#777386]/40 mx-auto mb-3" />
+              <h3 className="text-lg font-bold text-[#171526]">
+                {isLoading ? "Loading verified creatives..." : "No creatives published yet"}
+              </h3>
+              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
+                Sign up or apply as a Creative to publish your verified portfolio on the ZE:creatives directory.
+              </p>
+              <div className="mt-5">
+                <Link href="/apply/creative">
+                  <Button size="sm" className="rounded-full px-6">
+                    Apply as a Creative
+                  </Button>
+                </Link>
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
       </main>
 

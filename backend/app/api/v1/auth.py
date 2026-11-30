@@ -1,30 +1,289 @@
 from datetime import datetime, timezone
 from uuid import UUID
-from typing import Annotated
+from typing import Optional
+import httpx
 
-from fastapi import APIRouter, HTTPException, status, Depends, Request
-from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select, update
 
+from app.core.config import settings
 from app.core.deps import DBSession, ActiveUser
 from app.core.security import (
     verify_password, get_password_hash, create_access_token,
     create_refresh_token, decode_token, hash_token,
     password_reset_token_expiry, create_invitation_token,
 )
-from app.core.enums import AccountStatus
-from app.models import User, UserInvitation, PasswordResetToken
+from app.core.enums import (
+    AccountStatus,
+    UserRole,
+    AvailabilityStatus,
+    CreativeApplicationStatus,
+)
+from app.models import (
+    User,
+    UserInvitation,
+    PasswordResetToken,
+    CreativeProfile,
+    ClientProfile,
+    CreativeApplication,
+    ClientApplication,
+    PlatformSetting,
+)
 from app.schemas.auth import (
     TokenResponse, LoginRequest, RefreshRequest,
     ActivateAccountRequest, PasswordResetRequest, PasswordResetConfirmRequest,
-    ChangePasswordRequest,
+    ChangePasswordRequest, GoogleAuthRequest, GoogleAuthResponse,
 )
 from app.services.email import email_service
 import logging
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+async def _get_google_client_id(db: DBSession) -> str:
+    if settings.GOOGLE_CLIENT_ID:
+        return settings.GOOGLE_CLIENT_ID
+    setting_row = await db.scalar(
+        select(PlatformSetting).where(PlatformSetting.key == "google_client_id")
+    )
+    if setting_row and setting_row.value:
+        val = setting_row.value
+        if isinstance(val, dict):
+            return str(val.get("value", "")).strip()
+        return str(val).strip()
+    return ""
+
+
+async def _verify_google_token(
+    credential: Optional[str],
+    access_token: Optional[str],
+    expected_client_id: str,
+) -> dict:
+    """Verify Google OAuth access_token or ID token (credential) with Google's servers."""
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        if access_token:
+            resp = await client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired Google access token.",
+                )
+            data = resp.json()
+            if not data.get("email"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Google account did not provide an email address.",
+                )
+            return data
+
+        if credential:
+            resp = await client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": credential},
+            )
+            if resp.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired Google ID token.",
+                )
+            data = resp.json()
+            if expected_client_id and data.get("aud") != expected_client_id:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Google token audience mismatch.",
+                )
+            if not data.get("email"):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Google account did not provide an email address.",
+                )
+            return data
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Missing Google authentication token.",
+    )
+
+
+@router.get("/google/config")
+async def get_google_auth_config(db: DBSession):
+    client_id = await _get_google_client_id(db)
+    return {
+        "client_id": client_id,
+        "enabled": bool(client_id),
+    }
+
+
+@router.post("/google", response_model=GoogleAuthResponse)
+async def google_auth(payload: GoogleAuthRequest, db: DBSession):
+    """
+    Authenticate or register a user via Google OAuth2.
+    - Existing user: logs them in immediately (and activates if invitation was sent).
+    - New user without `role`: returns `needs_onboarding=True` with pre-filled Google user info so the frontend can ask whether they are a Creative or Client.
+    - New user with `role` ('creative' or 'client'): creates the active User, Profile, and Application record and returns JWT tokens.
+    """
+    client_id = await _get_google_client_id(db)
+    google_info = await _verify_google_token(
+        credential=payload.credential,
+        access_token=payload.access_token,
+        expected_client_id=client_id,
+    )
+
+    email = str(google_info.get("email", "")).strip().lower()
+    given_name = str(google_info.get("given_name") or "").strip()
+    family_name = str(google_info.get("family_name") or "").strip()
+    full_name = str(google_info.get("name") or "").strip()
+    if not given_name and full_name:
+        parts = full_name.split(" ", 1)
+        given_name = parts[0]
+        family_name = parts[1] if len(parts) > 1 else ""
+    first_name = given_name or email.split("@")[0].capitalize()
+    last_name = family_name or "Creative"
+    picture = google_info.get("picture")
+
+    result = await db.execute(select(User).where(User.email == email))
+    user = result.scalar_one_or_none()
+
+    # ─── CASE 1: Existing User (Google Login) ─────────────────────────────
+    if user:
+        if user.status == AccountStatus.REJECTED:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your application was not approved.")
+        if user.status == AccountStatus.SUSPENDED:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account suspended. Contact support.")
+        if user.status == AccountStatus.DEACTIVATED:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account deactivated.")
+
+        if user.status != AccountStatus.ACTIVE:
+            user.status = AccountStatus.ACTIVE
+
+        user.is_email_verified = True
+        if picture and not user.avatar_url:
+            user.avatar_url = picture
+        user.last_login_at = datetime.now(timezone.utc)
+        await db.flush()
+
+        access_token = create_access_token({"sub": str(user.id), "role": user.role.value})
+        refresh_token = create_refresh_token({"sub": str(user.id)})
+
+        return GoogleAuthResponse(
+            needs_onboarding=False,
+            access_token=access_token,
+            refresh_token=refresh_token,
+            token_type="bearer",
+            user_id=str(user.id),
+            role=user.role.value,
+            status=user.status.value,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            avatar_url=user.avatar_url,
+        )
+
+    # ─── CASE 2: New User (Google Sign-Up) ────────────────────────────────
+    requested_role = (payload.role or "").strip().lower()
+    if requested_role not in ("creative", "client"):
+        return GoogleAuthResponse(
+            needs_onboarding=True,
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            avatar_url=picture,
+        )
+
+    user_role = UserRole.CREATIVE if requested_role == "creative" else UserRole.CLIENT
+    new_user = User(
+        email=email,
+        hashed_password=None,
+        first_name=first_name,
+        last_name=last_name,
+        role=user_role,
+        status=AccountStatus.ACTIVE,
+        is_email_verified=True,
+        avatar_url=picture,
+        last_login_at=datetime.now(timezone.utc),
+    )
+    db.add(new_user)
+    await db.flush()
+
+    if user_role == UserRole.CREATIVE:
+        headline = (payload.professional_headline or "Creative Professional").strip()
+        profile = CreativeProfile(
+            user_id=new_user.id,
+            professional_headline=headline,
+            availability=AvailabilityStatus.AVAILABLE,
+            is_public=True,
+            onboarding_completed=True,
+            onboarding_step=7,
+        )
+        db.add(profile)
+
+        existing_app = await db.scalar(
+            select(CreativeApplication).where(CreativeApplication.email == email)
+        )
+        if not existing_app:
+            db.add(
+                CreativeApplication(
+                    first_name=first_name,
+                    last_name=last_name,
+                    email=email,
+                    professional_headline=headline,
+                    status=CreativeApplicationStatus.APPROVED,
+                    review_notes="Registered via Google OAuth Sign-Up",
+                    reviewed_at=datetime.now(timezone.utc),
+                )
+            )
+        else:
+            existing_app.status = CreativeApplicationStatus.APPROVED
+    else:
+        org_name = (payload.organisation_name or f"{first_name} {last_name} Studio").strip()
+        profile = ClientProfile(
+            user_id=new_user.id,
+            organisation_name=org_name,
+            is_verified=True,
+            onboarding_completed=True,
+        )
+        db.add(profile)
+
+        existing_capp = await db.scalar(
+            select(ClientApplication).where(ClientApplication.email == email)
+        )
+        if not existing_capp:
+            db.add(
+                ClientApplication(
+                    first_name=first_name,
+                    last_name=last_name,
+                    email=email,
+                    organisation_name=org_name,
+                    status=CreativeApplicationStatus.APPROVED,
+                    review_notes="Registered via Google OAuth Sign-Up",
+                    reviewed_at=datetime.now(timezone.utc),
+                )
+            )
+        else:
+            existing_capp.status = CreativeApplicationStatus.APPROVED
+
+    await db.flush()
+
+    access_token = create_access_token({"sub": str(new_user.id), "role": new_user.role.value})
+    refresh_token = create_refresh_token({"sub": str(new_user.id)})
+
+    return GoogleAuthResponse(
+        needs_onboarding=False,
+        access_token=access_token,
+        refresh_token=refresh_token,
+        token_type="bearer",
+        user_id=str(new_user.id),
+        role=new_user.role.value,
+        status=new_user.status.value,
+        first_name=new_user.first_name,
+        last_name=new_user.last_name,
+        email=new_user.email,
+        avatar_url=new_user.avatar_url,
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -184,7 +443,7 @@ async def reset_password(payload: PasswordResetConfirmRequest, db: DBSession):
 
 @router.post("/change-password")
 async def change_password(payload: ChangePasswordRequest, current_user: ActiveUser, db: DBSession):
-    if not verify_password(payload.current_password, current_user.hashed_password):
+    if not current_user.hashed_password or not verify_password(payload.current_password, current_user.hashed_password):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
     current_user.hashed_password = get_password_hash(payload.new_password)
     return {"message": "Password changed successfully."}

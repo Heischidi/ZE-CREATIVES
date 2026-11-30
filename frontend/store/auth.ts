@@ -12,6 +12,15 @@ interface AuthUser {
   avatar_url: string | null;
 }
 
+export interface GoogleAuthResult {
+  needs_onboarding: boolean;
+  email: string;
+  first_name: string;
+  last_name: string;
+  avatar_url?: string | null;
+  role?: string;
+}
+
 interface AuthState {
   user: AuthUser | null;
   accessToken: string | null;
@@ -19,6 +28,13 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (payload: {
+    credential?: string;
+    access_token?: string;
+    role?: "creative" | "client";
+    organisation_name?: string;
+    professional_headline?: string;
+  }) => Promise<GoogleAuthResult>;
   logout: () => void;
   setTokens: (access: string, refresh: string) => void;
   fetchMe: () => Promise<void>;
@@ -54,6 +70,50 @@ export const useAuthStore = create<AuthState>()(
               avatar_url: data.avatar_url,
             },
           });
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      loginWithGoogle: async (payload) => {
+        set({ isLoading: true });
+        try {
+          const res = await authApi.googleAuth(payload);
+          const data = res.data;
+          if (data.needs_onboarding) {
+            return {
+              needs_onboarding: true,
+              email: data.email,
+              first_name: data.first_name,
+              last_name: data.last_name,
+              avatar_url: data.avatar_url,
+            };
+          }
+
+          localStorage.setItem("ze_access_token", data.access_token);
+          localStorage.setItem("ze_refresh_token", data.refresh_token);
+          set({
+            accessToken: data.access_token,
+            refreshToken: data.refresh_token,
+            isAuthenticated: true,
+            user: {
+              id: data.user_id,
+              email: data.email,
+              first_name: data.first_name,
+              last_name: data.last_name,
+              role: data.role,
+              status: data.status,
+              avatar_url: data.avatar_url,
+            },
+          });
+          return {
+            needs_onboarding: false,
+            email: data.email,
+            first_name: data.first_name,
+            last_name: data.last_name,
+            avatar_url: data.avatar_url,
+            role: data.role,
+          };
         } finally {
           set({ isLoading: false });
         }

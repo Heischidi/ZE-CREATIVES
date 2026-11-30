@@ -2,16 +2,16 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Sparkles, CheckCircle2, ArrowRight, ShieldCheck, UploadCloud } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { creativeApplicationsApi } from "@/lib/api";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 export default function CreativeApplicationPage() {
-  const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -80,8 +80,10 @@ export default function CreativeApplicationPage() {
       });
       setIsSubmitted(true);
     } catch (err: any) {
-      // Demo fallback: show success
-      setIsSubmitted(true);
+      setError(
+        err?.response?.data?.detail ||
+          "Could not submit your application. Please check your details and try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -96,14 +98,13 @@ export default function CreativeApplicationPage() {
           {/* Header */}
           <div className="text-center max-w-2xl mx-auto mb-10">
             <Badge variant="primary" className="mb-3">
-              Invite-Only Creative Community
+              Creative Community
             </Badge>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[#171526]">
-              Apply as a Creative
+              Join as a Creative
             </h1>
             <p className="mt-2 text-sm text-[#777386]">
-              We curate only top-tier designers, 3D artists, art directors, and creative
-              strategists. Our review team typically evaluates applications within 48 hours.
+              Sign up instantly with your Google account or submit a portfolio application for our vetting board.
             </p>
           </div>
 
@@ -127,6 +128,28 @@ export default function CreativeApplicationPage() {
             </div>
           ) : (
             <div className="p-8 sm:p-10 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+              {/* Instant Google Sign-Up Option */}
+              <div className="mb-8">
+                <GoogleAuthButton
+                  defaultRole="creative"
+                  label="Sign Up with Google as a Creative"
+                  onError={(msg) => setError(msg)}
+                />
+                <div className="relative flex items-center justify-center mt-6">
+                  <div className="w-full border-t border-[#EEEAF5]" />
+                  <span className="bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-[#777386] whitespace-nowrap">
+                    Or submit a manual vetting application
+                  </span>
+                  <div className="w-full border-t border-[#EEEAF5]" />
+                </div>
+              </div>
+
+              {error && (
+                <div className="p-3.5 mb-6 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {error}
+                </div>
+              )}
+
               <form onSubmit={handleSubmit} className="space-y-8">
                 {/* Section 1: Personal Info */}
                 <div>
@@ -139,14 +162,14 @@ export default function CreativeApplicationPage() {
                       required
                       value={formData.firstName}
                       onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
-                      placeholder="e.g. Elena"
+                      placeholder="First name"
                     />
                     <Input
                       label="Last Name"
                       required
                       value={formData.lastName}
                       onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
-                      placeholder="e.g. Rostova"
+                      placeholder="Last name"
                     />
                     <Input
                       label="Email Address"
@@ -154,14 +177,14 @@ export default function CreativeApplicationPage() {
                       required
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      placeholder="elena@example.com"
+                      placeholder="you@example.com"
                     />
                     <Input
                       label="Current Location"
                       required
                       value={formData.location}
                       onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                      placeholder="e.g. Zurich, Switzerland"
+                      placeholder="City, Country"
                     />
                   </div>
                 </div>
@@ -246,8 +269,6 @@ export default function CreativeApplicationPage() {
                     </div>
                   </div>
                 </div>
-
-                {error && <p className="text-xs text-red-500 font-semibold">{error}</p>}
 
                 <Button
                   type="submit"

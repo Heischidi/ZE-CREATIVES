@@ -3,11 +3,11 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sparkles, Eye, EyeOff, Lock, Mail, ArrowRight, ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { Sparkles, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -44,19 +44,6 @@ export default function SignInPage() {
     }
   };
 
-  const fillMock = (role: "admin" | "creative" | "client") => {
-    if (role === "admin") {
-      setEmail("admin@zecreatives.com");
-      setPassword("AdminZe2026!");
-    } else if (role === "creative") {
-      setEmail("elena@zecreatives.com");
-      setPassword("CreativeZe2026!");
-    } else {
-      setEmail("client@zecreatives.com");
-      setPassword("ClientZe2026!");
-    }
-  };
-
   return (
     <div className="min-h-screen flex flex-col justify-center items-center bg-[#FCFAFF] px-4 py-12">
       {/* Brand Logo */}
@@ -71,10 +58,10 @@ export default function SignInPage() {
 
       {/* Main Card */}
       <div className="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-white border border-[#EEEAF5] shadow-[0_16px_40px_rgba(23,21,38,0.06)]">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-extrabold text-[#171526]">Welcome Back</h1>
+        <div className="text-center mb-6">
+          <h1 className="text-2xl font-extrabold text-[#171526]">Welcome to Ze: Creatives</h1>
           <p className="text-xs text-[#777386] mt-1.5">
-            Access your curated creative network and collaborations
+            Sign in or create your Creative / Client account with Google
           </p>
         </div>
 
@@ -83,6 +70,23 @@ export default function SignInPage() {
             {error}
           </div>
         )}
+
+        {/* Google Sign-In / Sign-Up Button */}
+        <div className="mb-6">
+          <GoogleAuthButton
+            label="Continue with Google"
+            onError={(msg) => setError(msg)}
+          />
+        </div>
+
+        {/* Divider */}
+        <div className="relative flex items-center justify-center mb-6">
+          <div className="w-full border-t border-[#EEEAF5]" />
+          <span className="bg-white px-3 text-[10px] font-bold uppercase tracking-widest text-[#777386] whitespace-nowrap">
+            Or continue with email
+          </span>
+          <div className="w-full border-t border-[#EEEAF5]" />
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <Input
@@ -134,42 +138,16 @@ export default function SignInPage() {
           </Button>
         </form>
 
-        {/* Quick Demo Credentials Assistant */}
-        <div className="mt-8 pt-6 border-t border-[#EEEAF5]">
-          <p className="text-[11px] font-bold text-[#777386] uppercase tracking-wider mb-2 text-center">
-            Demo Credentials Helper
-          </p>
-          <div className="flex items-center justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => fillMock("admin")}
-              className="px-2.5 py-1 rounded-lg bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-medium text-[#171526] hover:border-[#7957F5]"
-            >
-              Admin Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => fillMock("creative")}
-              className="px-2.5 py-1 rounded-lg bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-medium text-[#171526] hover:border-[#7957F5]"
-            >
-              Creative Demo
-            </button>
-            <button
-              type="button"
-              onClick={() => fillMock("client")}
-              className="px-2.5 py-1 rounded-lg bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-medium text-[#171526] hover:border-[#7957F5]"
-            >
-              Client Demo
-            </button>
-          </div>
-        </div>
-
-        {/* Invite notice */}
-        <div className="mt-6 text-center">
+        {/* Sign up / Apply links */}
+        <div className="mt-8 pt-6 border-t border-[#EEEAF5] text-center space-y-2">
           <p className="text-xs text-[#777386]">
-            Don't have an account yet?{" "}
+            New to Ze: Creatives?{" "}
             <Link href="/apply/creative" className="font-semibold text-[#7957F5] hover:underline">
-              Apply for membership
+              Join as a Creative
+            </Link>{" "}
+            or{" "}
+            <Link href="/apply/client" className="font-semibold text-[#7957F5] hover:underline">
+              Join as a Client
             </Link>
           </p>
         </div>

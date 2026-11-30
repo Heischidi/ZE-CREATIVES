@@ -58,7 +58,11 @@ class Settings(BaseSettings):
     ADMIN_SEED_PASSWORD: str = _DEFAULT_ADMIN_PASSWORD
     ADMIN_SEED_NAME: str = "Platform Administrator"
     # Demo accounts/sample job use hardcoded passwords; keep this false in production.
-    SEED_DEMO_DATA: bool = True
+    SEED_DEMO_DATA: bool = False
+
+    # Google OAuth
+    GOOGLE_CLIENT_ID: Optional[str] = None
+    GOOGLE_CLIENT_SECRET: Optional[str] = None
 
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
@@ -113,6 +117,8 @@ class Settings(BaseSettings):
             "S3_SECRET_KEY",
             "S3_BUCKET_NAME",
             "S3_REGION",
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
         ):
             val = getattr(self, attr, None)
             if isinstance(val, str):
