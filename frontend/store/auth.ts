@@ -14,6 +14,9 @@ interface AuthUser {
 
 export interface GoogleAuthResult {
   needs_onboarding: boolean;
+  pending_vetting?: boolean;
+  application_status?: string | null;
+  message?: string | null;
   email: string;
   first_name: string;
   last_name: string;
@@ -80,9 +83,24 @@ export const useAuthStore = create<AuthState>()(
         try {
           const res = await authApi.googleAuth(payload);
           const data = res.data;
+          if (data.pending_vetting) {
+            return {
+              needs_onboarding: false,
+              pending_vetting: true,
+              application_status: data.application_status,
+              message: data.message,
+              email: data.email,
+              first_name: data.first_name,
+              last_name: data.last_name,
+              avatar_url: data.avatar_url,
+            };
+          }
+
           if (data.needs_onboarding) {
             return {
               needs_onboarding: true,
+              pending_vetting: false,
+              application_status: data.application_status,
               email: data.email,
               first_name: data.first_name,
               last_name: data.last_name,
@@ -108,6 +126,7 @@ export const useAuthStore = create<AuthState>()(
           });
           return {
             needs_onboarding: false,
+            pending_vetting: false,
             email: data.email,
             first_name: data.first_name,
             last_name: data.last_name,

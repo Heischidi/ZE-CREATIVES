@@ -63,6 +63,19 @@ interface CreativeAppItem {
   creative_categories: string[];
   skills: string[];
   portfolio_links: string[];
+  former_projects?: Array<{
+    title?: string;
+    role?: string;
+    link?: string;
+    description?: string;
+    image_url?: string;
+  }>;
+  supporting_documents?: Array<{
+    id_type?: string;
+    side?: string;
+    filename?: string;
+    data_url?: string;
+  }>;
   social_links?: Record<string, string>;
   additional_notes?: string | null;
   review_notes?: string | null;
@@ -83,6 +96,20 @@ interface ClientAppItem {
   website?: string | null;
   company_size?: string | null;
   location?: string | null;
+  portfolio_links?: string[];
+  former_projects?: Array<{
+    title?: string;
+    role?: string;
+    link?: string;
+    description?: string;
+    image_url?: string;
+  }>;
+  supporting_documents?: Array<{
+    id_type?: string;
+    side?: string;
+    filename?: string;
+    data_url?: string;
+  }>;
   intended_use?: string | null;
   additional_notes?: string | null;
   review_notes?: string | null;
@@ -289,6 +316,7 @@ export default function AdminDashboardPage() {
   const [selectedCreativeProfile, setSelectedCreativeProfile] = useState<CreativeRosterItem | null>(null);
   const [selectedClientProfile, setSelectedClientProfile] = useState<ClientRosterItem | null>(null);
   const [selectedJob, setSelectedJob] = useState<AdminJobItem | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   // Vetting rubric & review inputs
   const [rubricScores, setRubricScores] = useState({
@@ -2176,10 +2204,16 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="space-y-5 py-5 text-xs">
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
                 <div>
                   <p className="text-[10px] font-bold uppercase text-[#777386]">Email</p>
                   <p className="font-semibold text-[#171526] break-all">{selectedCreativeApp.email}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-[#777386]">Phone</p>
+                  <p className="font-semibold text-[#171526]">
+                    {selectedCreativeApp.phone || "Not specified"}
+                  </p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase text-[#777386]">Location</p>
@@ -2245,6 +2279,104 @@ export default function AdminDashboardPage() {
                     </a>
                   ))}
                 </div>
+              </div>
+
+              {/* Former Projects */}
+              {selectedCreativeApp.former_projects && selectedCreativeApp.former_projects.length > 0 && (
+                <div>
+                  <p className="font-bold text-[#171526] mb-2">
+                    Former Projects ({selectedCreativeApp.former_projects.length})
+                  </p>
+                  <div className="space-y-2.5">
+                    {selectedCreativeApp.former_projects.map((fp, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start gap-3"
+                      >
+                        {fp.image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage(fp.image_url || null)}
+                            className="shrink-0"
+                          >
+                            <img
+                              src={fp.image_url}
+                              alt={fp.title || "Project"}
+                              className="w-16 h-12 rounded-xl object-cover border border-[#EEEAF5]"
+                            />
+                          </button>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-bold text-[#171526] truncate">
+                              {fp.title || `Project #${idx + 1}`}
+                            </p>
+                            {fp.link && (
+                              <a
+                                href={fp.link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] font-bold text-[#7957F5] hover:underline shrink-0"
+                              >
+                                Link ↗
+                              </a>
+                            )}
+                          </div>
+                          {fp.role && (
+                            <p className="text-[11px] font-semibold text-[#7957F5]">{fp.role}</p>
+                          )}
+                          {fp.description && (
+                            <p className="text-[11px] text-[#777386] mt-0.5">{fp.description}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Means of Identification (KYC Pictures) */}
+              <div>
+                <p className="font-bold text-[#171526] mb-2">
+                  Means of Identification (KYC Verification)
+                </p>
+                {selectedCreativeApp.supporting_documents &&
+                selectedCreativeApp.supporting_documents.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {selectedCreativeApp.supporting_documents.map((doc, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[10px] font-bold">
+                            {doc.id_type || "Government ID"} ({doc.side || "front"})
+                          </span>
+                          <span className="text-[10px] text-[#777386] truncate max-w-[110px]">
+                            {doc.filename}
+                          </span>
+                        </div>
+                        {doc.data_url && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage(doc.data_url || null)}
+                            className="w-full overflow-hidden rounded-xl border border-[#EEEAF5] hover:opacity-90 transition-opacity"
+                          >
+                            <img
+                              src={doc.data_url}
+                              alt={doc.id_type || "ID Document"}
+                              className="w-full h-36 object-cover"
+                            />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#777386] bg-[#FCFAFF] p-3 rounded-xl border border-[#EEEAF5]">
+                    No identification image uploaded.
+                  </p>
+                )}
               </div>
 
               {/* 4-Point Vetting Rubric */}
@@ -2401,7 +2533,13 @@ export default function AdminDashboardPage() {
             </div>
 
             <div className="space-y-4 py-5 text-xs">
-              <div className="grid grid-cols-2 gap-3 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                <div>
+                  <p className="text-[10px] font-bold uppercase text-[#777386]">Phone</p>
+                  <p className="font-semibold text-[#171526]">
+                    {selectedClientApp.phone || "Not specified"}
+                  </p>
+                </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase text-[#777386]">Industry</p>
                   <p className="font-semibold text-[#171526]">
@@ -2420,8 +2558,8 @@ export default function AdminDashboardPage() {
                     {selectedClientApp.location || "Global"}
                   </p>
                 </div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase text-[#777386]">Website</p>
+                <div className="col-span-2">
+                  <p className="text-[10px] font-bold uppercase text-[#777386]">Website / Portfolio</p>
                   {selectedClientApp.website ? (
                     <a
                       href={selectedClientApp.website}
@@ -2435,6 +2573,96 @@ export default function AdminDashboardPage() {
                     <p className="text-[#777386]">None</p>
                   )}
                 </div>
+              </div>
+
+              {selectedClientApp.former_projects && selectedClientApp.former_projects.length > 0 && (
+                <div>
+                  <p className="font-bold text-[#171526] mb-1.5">
+                    Company Former Projects ({selectedClientApp.former_projects.length})
+                  </p>
+                  <div className="space-y-2">
+                    {selectedClientApp.former_projects.map((fp, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start gap-3"
+                      >
+                        {fp.image_url && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage(fp.image_url || null)}
+                            className="shrink-0"
+                          >
+                            <img
+                              src={fp.image_url}
+                              alt={fp.title || "Project"}
+                              className="w-14 h-11 rounded-lg object-cover border border-[#EEEAF5]"
+                            />
+                          </button>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-bold text-[#171526] truncate">
+                              {fp.title || `Project #${idx + 1}`}
+                            </p>
+                            {fp.link && (
+                              <a
+                                href={fp.link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] font-bold text-[#7957F5] hover:underline"
+                              >
+                                Link ↗
+                              </a>
+                            )}
+                          </div>
+                          {fp.description && (
+                            <p className="text-[11px] text-[#777386] mt-0.5">{fp.description}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <p className="font-bold text-[#171526] mb-1.5">
+                  Means of Identification (KYC Verification)
+                </p>
+                {selectedClientApp.supporting_documents &&
+                selectedClientApp.supporting_documents.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {selectedClientApp.supporting_documents.map((doc, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]"
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[10px] font-bold">
+                            {doc.id_type || "Government ID"} ({doc.side || "front"})
+                          </span>
+                        </div>
+                        {doc.data_url && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage(doc.data_url || null)}
+                            className="w-full overflow-hidden rounded-xl border border-[#EEEAF5] hover:opacity-90"
+                          >
+                            <img
+                              src={doc.data_url}
+                              alt={doc.id_type || "ID Document"}
+                              className="w-full h-32 object-cover"
+                            />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#777386] bg-[#FCFAFF] p-3 rounded-xl border border-[#EEEAF5]">
+                    No identification image uploaded.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -2821,6 +3049,29 @@ export default function AdminDashboardPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen KYC Document / Project Lightbox */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div className="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center">
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              className="mb-3 px-4 py-1.5 rounded-full bg-white/20 text-white text-xs font-bold hover:bg-white/30"
+            >
+              Close Preview ✕
+            </button>
+            <img
+              src={lightboxImage}
+              alt="Verification Document"
+              className="max-h-[82vh] w-auto rounded-2xl shadow-2xl object-contain border border-white/10"
+            />
           </div>
         </div>
       )}

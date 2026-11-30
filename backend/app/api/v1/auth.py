@@ -15,16 +15,12 @@ from app.core.security import (
 )
 from app.core.enums import (
     AccountStatus,
-    UserRole,
-    AvailabilityStatus,
     CreativeApplicationStatus,
 )
 from app.models import (
     User,
     UserInvitation,
     PasswordResetToken,
-    CreativeProfile,
-    ClientProfile,
     CreativeApplication,
     ClientApplication,
     PlatformSetting,
@@ -121,10 +117,11 @@ async def get_google_auth_config(db: DBSession):
 @router.post("/google", response_model=GoogleAuthResponse)
 async def google_auth(payload: GoogleAuthRequest, db: DBSession):
     """
-    Authenticate or register a user via Google OAuth2.
-    - Existing user: logs them in immediately (and activates if invitation was sent).
-    - New user without `role`: returns `needs_onboarding=True` with pre-filled Google user info so the frontend can ask whether they are a Creative or Client.
-    - New user with `role` ('creative' or 'client'): creates the active User, Profile, and Application record and returns JWT tokens.
+    Authenticate via Google OAuth2 with strict Super Admin vetting enforcement.
+    NEVER auto-provisions a User, CreativeProfile, or ClientProfile for unvetted users.
+    - Approved existing User (ACTIVE or INVITATION_SENT): logs in & returns JWT tokens.
+    - Pending/Under-Review applicant: returns pending_vetting=True (no workspace access).
+    - New user (or rejected applicant re-applying): returns needs_onboarding=True with Google info so frontend sends them to the full KYC & portfolio application page.
     """
     client_id = await _get_google_client_id(db)
     google_info = await _verify_google_token(
@@ -142,23 +139,47 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
         given_name = parts[0]
         family_name = parts[1] if len(parts) > 1 else ""
     first_name = given_name or email.split("@")[0].capitalize()
-    last_name = family_name or "Creative"
+    last_name = family_name or ""
     picture = google_info.get("picture")
 
+    # ─── CASE 1: Existing Approved User ──────────────────────────────────
     result = await db.execute(select(User).where(User.email == email))
     user = result.scalar_one_or_none()
 
-    # ─── CASE 1: Existing User (Google Login) ─────────────────────────────
     if user:
         if user.status == AccountStatus.REJECTED:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your application was not approved.")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your application was not approved.",
+            )
         if user.status == AccountStatus.SUSPENDED:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account suspended. Contact support.")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account suspended. Contact support.",
+            )
         if user.status == AccountStatus.DEACTIVATED:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account deactivated.")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account deactivated.",
+            )
 
-        if user.status != AccountStatus.ACTIVE:
+        if user.status == AccountStatus.INVITATION_SENT:
             user.status = AccountStatus.ACTIVE
+            # Mark any unused invitations as used since user verified via Google
+            inv_res = await db.execute(
+                select(UserInvitation).where(
+                    UserInvitation.user_id == user.id,
+                    UserInvitation.is_used == False,
+                )
+            )
+            for inv in inv_res.scalars().all():
+                inv.is_used = True
+                inv.used_at = datetime.now(timezone.utc)
+        elif user.status != AccountStatus.ACTIVE:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account not yet active. Please complete vetting or activation.",
+            )
 
         user.is_email_verified = True
         if picture and not user.avatar_url:
@@ -171,6 +192,7 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
 
         return GoogleAuthResponse(
             needs_onboarding=False,
+            pending_vetting=False,
             access_token=access_token,
             refresh_token=refresh_token,
             token_type="bearer",
@@ -183,106 +205,65 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
             avatar_url=user.avatar_url,
         )
 
-    # ─── CASE 2: New User (Google Sign-Up) ────────────────────────────────
-    requested_role = (payload.role or "").strip().lower()
-    if requested_role not in ("creative", "client"):
+    # ─── CASE 2: No User Yet — Check Pending Vetting Applications ────────
+    latest_creative_app = (
+        await db.execute(
+            select(CreativeApplication)
+            .where(CreativeApplication.email == email)
+            .order_by(CreativeApplication.created_at.desc())
+        )
+    ).scalars().first()
+    latest_client_app = (
+        await db.execute(
+            select(ClientApplication)
+            .where(ClientApplication.email == email)
+            .order_by(ClientApplication.created_at.desc())
+        )
+    ).scalars().first()
+
+    latest_app = None
+    if latest_creative_app and latest_client_app:
+        latest_app = (
+            latest_creative_app
+            if latest_creative_app.created_at >= latest_client_app.created_at
+            else latest_client_app
+        )
+    else:
+        latest_app = latest_creative_app or latest_client_app
+
+    if latest_app and latest_app.status in (
+        CreativeApplicationStatus.PENDING,
+        CreativeApplicationStatus.UNDER_REVIEW,
+        CreativeApplicationStatus.MORE_INFO_REQUESTED,
+    ):
         return GoogleAuthResponse(
-            needs_onboarding=True,
+            needs_onboarding=False,
+            pending_vetting=True,
+            application_status=latest_app.status.value,
+            message=(
+                "Your application is currently under review by the Ze: Creatives vetting team. "
+                "You will receive an email once your vetting results are ready."
+            ),
             first_name=first_name,
             last_name=last_name,
             email=email,
             avatar_url=picture,
         )
 
-    user_role = UserRole.CREATIVE if requested_role == "creative" else UserRole.CLIENT
-    new_user = User(
-        email=email,
-        hashed_password=None,
+    # ─── CASE 3: Brand-New Google User (or Previously Rejected) ──────────
+    rejected_status = (
+        latest_app.status.value
+        if latest_app and latest_app.status == CreativeApplicationStatus.REJECTED
+        else None
+    )
+    return GoogleAuthResponse(
+        needs_onboarding=True,
+        pending_vetting=False,
+        application_status=rejected_status,
         first_name=first_name,
         last_name=last_name,
-        role=user_role,
-        status=AccountStatus.ACTIVE,
-        is_email_verified=True,
+        email=email,
         avatar_url=picture,
-        last_login_at=datetime.now(timezone.utc),
-    )
-    db.add(new_user)
-    await db.flush()
-
-    if user_role == UserRole.CREATIVE:
-        headline = (payload.professional_headline or "Creative Professional").strip()
-        profile = CreativeProfile(
-            user_id=new_user.id,
-            professional_headline=headline,
-            availability=AvailabilityStatus.AVAILABLE,
-            is_public=True,
-            onboarding_completed=True,
-            onboarding_step=7,
-        )
-        db.add(profile)
-
-        existing_app = await db.scalar(
-            select(CreativeApplication).where(CreativeApplication.email == email)
-        )
-        if not existing_app:
-            db.add(
-                CreativeApplication(
-                    first_name=first_name,
-                    last_name=last_name,
-                    email=email,
-                    professional_headline=headline,
-                    status=CreativeApplicationStatus.APPROVED,
-                    review_notes="Registered via Google OAuth Sign-Up",
-                    reviewed_at=datetime.now(timezone.utc),
-                )
-            )
-        else:
-            existing_app.status = CreativeApplicationStatus.APPROVED
-    else:
-        org_name = (payload.organisation_name or f"{first_name} {last_name} Studio").strip()
-        profile = ClientProfile(
-            user_id=new_user.id,
-            organisation_name=org_name,
-            is_verified=True,
-            onboarding_completed=True,
-        )
-        db.add(profile)
-
-        existing_capp = await db.scalar(
-            select(ClientApplication).where(ClientApplication.email == email)
-        )
-        if not existing_capp:
-            db.add(
-                ClientApplication(
-                    first_name=first_name,
-                    last_name=last_name,
-                    email=email,
-                    organisation_name=org_name,
-                    status=CreativeApplicationStatus.APPROVED,
-                    review_notes="Registered via Google OAuth Sign-Up",
-                    reviewed_at=datetime.now(timezone.utc),
-                )
-            )
-        else:
-            existing_capp.status = CreativeApplicationStatus.APPROVED
-
-    await db.flush()
-
-    access_token = create_access_token({"sub": str(new_user.id), "role": new_user.role.value})
-    refresh_token = create_refresh_token({"sub": str(new_user.id)})
-
-    return GoogleAuthResponse(
-        needs_onboarding=False,
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        user_id=str(new_user.id),
-        role=new_user.role.value,
-        status=new_user.status.value,
-        first_name=new_user.first_name,
-        last_name=new_user.last_name,
-        email=new_user.email,
-        avatar_url=new_user.avatar_url,
     )
 
 
@@ -310,7 +291,6 @@ async def login(payload: LoginRequest, db: DBSession):
     access_token = create_access_token({"sub": str(user.id), "role": user.role.value})
     refresh_token = create_refresh_token({"sub": str(user.id)})
 
-    # Update last login
     await db.execute(
         update(User).where(User.id == user.id).values(last_login_at=datetime.now(timezone.utc))
     )
@@ -380,13 +360,11 @@ async def activate_account(payload: ActivateAccountRequest, db: DBSession):
     if invitation.expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invitation link has expired.")
 
-    # Get the user
     result = await db.execute(select(User).where(User.id == invitation.user_id))
     user = result.scalar_one_or_none()
     if not user or user.status != AccountStatus.INVITATION_SENT:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invitation state.")
 
-    # Set password and activate
     user.hashed_password = get_password_hash(payload.password)
     user.status = AccountStatus.ACTIVE
     user.is_email_verified = True
@@ -401,7 +379,6 @@ async def forgot_password(payload: PasswordResetRequest, db: DBSession):
     result = await db.execute(select(User).where(User.email == payload.email.lower()))
     user = result.scalar_one_or_none()
 
-    # Always return success to prevent email enumeration
     if user and user.status == AccountStatus.ACTIVE:
         raw_token, token_hash = create_invitation_token()
         reset_token = PasswordResetToken(

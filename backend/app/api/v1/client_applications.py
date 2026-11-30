@@ -1,6 +1,7 @@
 from uuid import UUID
 from typing import Optional
 from datetime import datetime, timezone
+import logging
 
 from fastapi import APIRouter, HTTPException, status, Query
 from sqlalchemy import select, func
@@ -13,6 +14,7 @@ from app.core.security import create_invitation_token, invitation_token_expiry
 from app.core.config import settings
 from app.services.email import email_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -26,12 +28,15 @@ class ClientApplicationCreate(BaseModel):
     website: Optional[str] = None
     company_size: Optional[str] = None
     location: Optional[str] = None
+    portfolio_links: Optional[list[str]] = None
+    former_projects: Optional[list[dict]] = None
+    supporting_documents: Optional[list[dict]] = None
     intended_use: Optional[str] = None
     additional_notes: Optional[str] = None
 
 
 class ReviewClientApplicationRequest(BaseModel):
-    action: str  # "approve", "reject"
+    action: str  # "approve", "reject", "under_review", "request_info"
     notes: Optional[str] = None
     rejection_reason: Optional[str] = None
 
@@ -40,39 +45,47 @@ class ReviewClientApplicationRequest(BaseModel):
 @router.post("/", status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def submit_client_application(payload: ClientApplicationCreate, db: DBSession):
     """
-    Public endpoint — clients submit access request.
-    Does NOT create an active user account directly.
+    Public endpoint — clients submit access request for Super Admin vetting.
+    Does NOT create an active user account or workspace directly.
     """
-    existing = await db.execute(
+    normalized_email = payload.email.lower().strip()
+
+    user_exists = await db.scalar(select(User).where(User.email == normalized_email))
+    if user_exists and user_exists.status in (AccountStatus.ACTIVE, AccountStatus.INVITATION_SENT):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An approved account with this email already exists. Please sign in.",
+        )
+
+    existing_pending = await db.scalar(
         select(ClientApplication).where(
-            ClientApplication.email == payload.email.lower(),
-            ClientApplication.status == CreativeApplicationStatus.PENDING,
+            ClientApplication.email == normalized_email,
+            ClientApplication.status.in_([
+                CreativeApplicationStatus.PENDING,
+                CreativeApplicationStatus.UNDER_REVIEW,
+                CreativeApplicationStatus.MORE_INFO_REQUESTED,
+            ]),
         )
     )
-    if existing.scalar_one_or_none():
+    if existing_pending:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A pending application with this email already exists.",
         )
 
-    # Check if active user already exists
-    user_exists = await db.execute(select(User).where(User.email == payload.email.lower()))
-    if user_exists.scalar_one_or_none():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="An account with this email already exists. Please log in.",
-        )
-
     app_obj = ClientApplication(
-        first_name=payload.first_name,
-        last_name=payload.last_name,
-        email=payload.email.lower(),
+        first_name=payload.first_name.strip(),
+        last_name=payload.last_name.strip(),
+        email=normalized_email,
         phone=payload.phone,
-        organisation_name=payload.organisation_name,
+        organisation_name=payload.organisation_name.strip(),
         industry=payload.industry,
         website=payload.website,
         company_size=payload.company_size,
         location=payload.location,
+        portfolio_links=payload.portfolio_links,
+        former_projects=payload.former_projects,
+        supporting_documents=payload.supporting_documents,
         intended_use=payload.intended_use,
         additional_notes=payload.additional_notes,
         status=CreativeApplicationStatus.PENDING,
@@ -80,8 +93,15 @@ async def submit_client_application(payload: ClientApplicationCreate, db: DBSess
     db.add(app_obj)
     await db.flush()
 
+    try:
+        await email_service.send_application_received(
+            app_obj.email, app_obj.first_name, role="client"
+        )
+    except Exception as exc:
+        logger.warning(f"Failed to send client acknowledgement email: {exc}")
+
     return {
-        "message": "Client access request submitted successfully. Our team will review your application.",
+        "message": "Client application submitted for vetting. You will receive an email once our team reviews your details.",
         "application_id": str(app_obj.id),
     }
 
@@ -133,6 +153,9 @@ async def list_client_applications(
                 "website": a.website,
                 "company_size": a.company_size,
                 "location": a.location,
+                "portfolio_links": a.portfolio_links or [],
+                "former_projects": a.former_projects or [],
+                "supporting_documents": a.supporting_documents or [],
                 "intended_use": a.intended_use,
                 "additional_notes": a.additional_notes,
                 "review_notes": a.review_notes,
@@ -164,6 +187,9 @@ async def get_client_application(application_id: UUID, db: DBSession, admin: Adm
         "website": app_obj.website,
         "company_size": app_obj.company_size,
         "location": app_obj.location,
+        "portfolio_links": app_obj.portfolio_links or [],
+        "former_projects": app_obj.former_projects or [],
+        "supporting_documents": app_obj.supporting_documents or [],
         "intended_use": app_obj.intended_use,
         "additional_notes": app_obj.additional_notes,
         "status": app_obj.status.value if hasattr(app_obj.status, "value") else str(app_obj.status),
@@ -189,16 +215,27 @@ async def review_client_application(
     now = datetime.now(timezone.utc)
     app_obj.reviewed_by_id = admin.id
     app_obj.reviewed_at = now
-    app_obj.review_notes = payload.notes
+    if payload.notes is not None:
+        app_obj.review_notes = payload.notes
 
     if payload.action == "approve":
+        if app_obj.status == CreativeApplicationStatus.APPROVED and app_obj.provisioned_user_id:
+            return {
+                "message": f"Client application for {app_obj.email} is already approved.",
+                "user_id": str(app_obj.provisioned_user_id),
+            }
+
         app_obj.status = CreativeApplicationStatus.APPROVED
+        app_obj.rejection_reason = None
 
         existing_user = (
             await db.execute(select(User).where(User.email == app_obj.email.lower()))
         ).scalar_one_or_none()
         if existing_user:
             new_user = existing_user
+            if new_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
+                new_user.status = AccountStatus.INVITATION_SENT
+                new_user.role = UserRole.CLIENT
         else:
             new_user = User(
                 email=app_obj.email.lower(),
@@ -213,7 +250,6 @@ async def review_client_application(
 
         app_obj.provisioned_user_id = new_user.id
 
-        # Create client profile if not present
         existing_profile = (
             await db.execute(select(ClientProfile).where(ClientProfile.user_id == new_user.id))
         ).scalar_one_or_none()
@@ -227,10 +263,10 @@ async def review_client_application(
                 location=app_obj.location,
                 description=app_obj.intended_use,
                 is_verified=True,
+                onboarding_completed=True,
             )
             db.add(client_profile)
 
-        # Generate invitation token
         raw_token, token_hash = create_invitation_token()
         invitation = UserInvitation(
             user_id=new_user.id,
@@ -240,48 +276,80 @@ async def review_client_application(
         )
         db.add(invitation)
 
-        # Audit log
-        audit = AdminAuditLog(
-            admin_id=admin.id,
-            action=AuditAction.USER_APPROVED,
-            target_user_id=new_user.id,
-            target_resource_type="client_application",
-            target_resource_id=str(app_obj.id),
-            description=f"Approved client application for {app_obj.organisation_name} ({app_obj.email})",
+        db.add(
+            AdminAuditLog(
+                admin_id=admin.id,
+                action=AuditAction.USER_APPROVED,
+                target_user_id=new_user.id,
+                target_resource_type="client_application",
+                target_resource_id=str(app_obj.id),
+                description=f"Approved client application for {app_obj.organisation_name} ({app_obj.email})",
+            )
         )
-        db.add(audit)
         await db.flush()
 
-        # Send invitation email
-        await email_service.send_invitation(
-            to_email=new_user.email,
-            first_name=new_user.first_name,
-            raw_token=raw_token,
-            role="client",
-        )
+        try:
+            await email_service.send_application_status(
+                new_user.email, new_user.first_name, "approved", role="client"
+            )
+            await email_service.send_invitation(
+                to_email=new_user.email,
+                first_name=new_user.first_name,
+                raw_token=raw_token,
+                role="client",
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to send client approval emails: {exc}")
 
         activation_url = f"{settings.frontend_url}/activate?token={raw_token}"
         return {
-            "message": "Client application approved and invitation sent.",
+            "message": "Client application approved, workspace created, and invitation sent.",
             "user_id": str(new_user.id),
             "activation_url": activation_url,
         }
 
     elif payload.action == "reject":
         app_obj.status = CreativeApplicationStatus.REJECTED
-        app_obj.rejection_reason = payload.rejection_reason or "Application did not meet our current requirements."
-
-        audit = AdminAuditLog(
-            admin_id=admin.id,
-            action=AuditAction.USER_REJECTED,
-            target_resource_type="client_application",
-            target_resource_id=str(app_obj.id),
-            description=f"Rejected client application for {app_obj.organisation_name} ({app_obj.email})",
+        app_obj.rejection_reason = (
+            payload.rejection_reason
+            or payload.notes
+            or "Application did not meet our current requirements."
         )
-        db.add(audit)
+
+        # Lock out any previously provisioned or matching non-admin user
+        target_user = None
+        if app_obj.provisioned_user_id:
+            target_user = await db.scalar(select(User).where(User.id == app_obj.provisioned_user_id))
+        if not target_user:
+            target_user = await db.scalar(select(User).where(User.email == app_obj.email.lower()))
+
+        if target_user and target_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
+            target_user.status = AccountStatus.REJECTED
+
+        db.add(
+            AdminAuditLog(
+                admin_id=admin.id,
+                action=AuditAction.USER_REJECTED,
+                target_user_id=target_user.id if target_user else None,
+                target_resource_type="client_application",
+                target_resource_id=str(app_obj.id),
+                description=f"Rejected client application for {app_obj.organisation_name} ({app_obj.email})",
+            )
+        )
         await db.flush()
 
-        return {"message": "Client application rejected."}
+        try:
+            await email_service.send_application_status(
+                app_obj.email,
+                app_obj.first_name,
+                "rejected",
+                reason=app_obj.rejection_reason,
+                role="client",
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to send client rejection email: {exc}")
+
+        return {"message": "Client application rejected and applicant notified."}
 
     elif payload.action == "under_review":
         app_obj.status = CreativeApplicationStatus.UNDER_REVIEW
@@ -289,6 +357,8 @@ async def review_client_application(
 
     elif payload.action == "request_info":
         app_obj.status = CreativeApplicationStatus.MORE_INFO_REQUESTED
+        if payload.rejection_reason:
+            app_obj.rejection_reason = payload.rejection_reason
         return {"message": "Client application marked as needing more information."}
 
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action.")

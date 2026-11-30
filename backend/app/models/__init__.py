@@ -110,8 +110,9 @@ class CreativeApplication(Base):
     creative_categories: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # list of category IDs
     skills: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     portfolio_links: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    former_projects: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     social_links: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    supporting_documents: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # S3 keys
+    supporting_documents: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)  # KYC ID images / docs
     additional_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     status: Mapped[CreativeApplicationStatus] = mapped_column(
@@ -143,6 +144,9 @@ class ClientApplication(Base):
     website: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     company_size: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     location: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    portfolio_links: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    former_projects: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    supporting_documents: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
     intended_use: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     additional_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 

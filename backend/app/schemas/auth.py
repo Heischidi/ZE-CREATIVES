@@ -27,13 +27,16 @@ class TokenResponse(BaseModel):
 class GoogleAuthRequest(BaseModel):
     credential: Optional[str] = None
     access_token: Optional[str] = None
-    role: Optional[str] = None  # "creative" | "client" when signing up a new account
+    role: Optional[str] = None
     organisation_name: Optional[str] = None
     professional_headline: Optional[str] = None
 
 
 class GoogleAuthResponse(BaseModel):
     needs_onboarding: bool = False
+    pending_vetting: bool = False
+    application_status: Optional[str] = None
+    message: Optional[str] = None
     access_token: Optional[str] = None
     refresh_token: Optional[str] = None
     token_type: str = "bearer"

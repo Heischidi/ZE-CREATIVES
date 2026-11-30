@@ -6,6 +6,7 @@ Creative Application Routes
 from uuid import UUID
 from typing import Optional
 from datetime import datetime, timezone
+import logging
 
 from fastapi import APIRouter, HTTPException, status, Query
 from sqlalchemy import select, func
@@ -13,11 +14,12 @@ from pydantic import BaseModel, EmailStr, Field
 
 from app.core.deps import DBSession, AdminUser
 from app.core.enums import CreativeApplicationStatus, AccountStatus, UserRole, AuditAction, AvailabilityStatus
-from app.models import CreativeApplication, CreativeProfile, User, UserInvitation, AdminAuditLog
+from app.models import CreativeApplication, CreativeProfile, CreativeProfileSkill, PortfolioProject, User, UserInvitation, AdminAuditLog
 from app.core.security import create_invitation_token, invitation_token_expiry
 from app.core.config import settings
 from app.services.email import email_service
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -35,41 +37,56 @@ class CreativeApplicationCreate(BaseModel):
     creative_categories: Optional[list[str]] = None
     skills: Optional[list[str]] = None
     portfolio_links: Optional[list[str]] = None
+    former_projects: Optional[list[dict]] = None
     social_links: Optional[dict] = None
+    supporting_documents: Optional[list[dict]] = None
     additional_notes: Optional[str] = None
 
 
 class ReviewApplicationRequest(BaseModel):
-    action: str  # "approve", "reject", "request_info"
+    action: str  # "approve", "reject", "under_review", "request_info"
     notes: Optional[str] = None
     rejection_reason: Optional[str] = None
 
 
 # ─── Public Endpoints ─────────────────────────────────────────────────────────
 
-@router.post("/", status_code=status.HTTP_201_CREATED)
+@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def submit_creative_application(payload: CreativeApplicationCreate, db: DBSession):
     """
     Public endpoint — anyone can submit a creative application.
-    This does NOT create a user account. It creates a pending application.
+    Does NOT create a user account. Account & workspace are only created after Super Admin approval.
     """
-    # Check for duplicate pending application
-    existing = await db.execute(
-        select(CreativeApplication).where(
-            CreativeApplication.email == payload.email.lower(),
-            CreativeApplication.status == CreativeApplicationStatus.PENDING,
-        )
-    )
-    if existing.scalar_one_or_none():
+    normalized_email = payload.email.lower().strip()
+
+    existing_user = await db.scalar(select(User).where(User.email == normalized_email))
+    if existing_user and existing_user.status in (AccountStatus.ACTIVE, AccountStatus.INVITATION_SENT):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An application with this email is already pending review.",
+            detail="An approved account with this email already exists. Please sign in.",
+        )
+
+    existing_pending = await db.scalar(
+        select(CreativeApplication).where(
+            CreativeApplication.email == normalized_email,
+            CreativeApplication.status.in_([
+                CreativeApplicationStatus.PENDING,
+                CreativeApplicationStatus.UNDER_REVIEW,
+                CreativeApplicationStatus.MORE_INFO_REQUESTED,
+            ]),
+        )
+    )
+    if existing_pending:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An application with this email is already pending vetting review.",
         )
 
     application = CreativeApplication(
-        first_name=payload.first_name,
-        last_name=payload.last_name,
-        email=payload.email.lower(),
+        first_name=payload.first_name.strip(),
+        last_name=payload.last_name.strip(),
+        email=normalized_email,
         phone=payload.phone,
         location=payload.location,
         professional_headline=payload.professional_headline,
@@ -78,25 +95,32 @@ async def submit_creative_application(payload: CreativeApplicationCreate, db: DB
         creative_categories=payload.creative_categories,
         skills=payload.skills,
         portfolio_links=payload.portfolio_links,
+        former_projects=payload.former_projects,
         social_links=payload.social_links,
+        supporting_documents=payload.supporting_documents,
         additional_notes=payload.additional_notes,
         status=CreativeApplicationStatus.PENDING,
     )
     db.add(application)
     await db.flush()
 
-    # Send acknowledgement email
-    await email_service.send_application_received(application.email, application.first_name)
+    try:
+        await email_service.send_application_received(
+            application.email, application.first_name, role="creative"
+        )
+    except Exception as exc:
+        logger.warning(f"Failed to send creative acknowledgement email: {exc}")
 
     return {
-        "message": "Application submitted successfully. Our team will review it and contact you within 3-5 business days.",
+        "message": "Application submitted for vetting. You will receive an email once our team reviews your details.",
         "application_id": str(application.id),
     }
 
 
 # ─── Admin Endpoints ──────────────────────────────────────────────────────────
 
-@router.get("/")
+@router.get("")
+@router.get("/", include_in_schema=False)
 async def list_creative_applications(
     db: DBSession,
     admin: AdminUser,
@@ -141,7 +165,9 @@ async def list_creative_applications(
                 "creative_categories": a.creative_categories or [],
                 "skills": a.skills or [],
                 "portfolio_links": a.portfolio_links or [],
+                "former_projects": a.former_projects or [],
                 "social_links": a.social_links or {},
+                "supporting_documents": a.supporting_documents or [],
                 "additional_notes": a.additional_notes,
                 "review_notes": a.review_notes,
                 "rejection_reason": a.rejection_reason,
@@ -172,11 +198,12 @@ async def get_creative_application(application_id: UUID, db: DBSession, admin: A
         "professional_headline": app.professional_headline,
         "bio": app.bio,
         "years_experience": app.years_experience,
-        "creative_categories": app.creative_categories,
-        "skills": app.skills,
-        "portfolio_links": app.portfolio_links,
-        "social_links": app.social_links,
-        "supporting_documents": app.supporting_documents,
+        "creative_categories": app.creative_categories or [],
+        "skills": app.skills or [],
+        "portfolio_links": app.portfolio_links or [],
+        "former_projects": app.former_projects or [],
+        "social_links": app.social_links or {},
+        "supporting_documents": app.supporting_documents or [],
         "additional_notes": app.additional_notes,
         "status": app.status.value,
         "review_notes": app.review_notes,
@@ -200,24 +227,29 @@ async def review_creative_application(
     if not app:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
 
-    if app.status not in (CreativeApplicationStatus.PENDING, CreativeApplicationStatus.UNDER_REVIEW, CreativeApplicationStatus.MORE_INFO_REQUESTED):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Application is already {app.status.value}.",
-        )
-
     app.reviewed_by_id = admin.id
     app.reviewed_at = datetime.now(timezone.utc)
-    app.review_notes = payload.notes
+    if payload.notes is not None:
+        app.review_notes = payload.notes
 
     if payload.action == "approve":
+        if app.status == CreativeApplicationStatus.APPROVED and app.provisioned_user_id:
+            return {
+                "message": f"Application for {app.email} is already approved.",
+                "user_id": str(app.provisioned_user_id),
+            }
+
         app.status = CreativeApplicationStatus.APPROVED
-        # Check if user already exists
+        app.rejection_reason = None
+
         existing_user = (
             await db.execute(select(User).where(User.email == app.email.lower()))
         ).scalar_one_or_none()
         if existing_user:
             new_user = existing_user
+            if new_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
+                new_user.status = AccountStatus.INVITATION_SENT
+                new_user.role = UserRole.CREATIVE
         else:
             new_user = User(
                 email=app.email.lower(),
@@ -230,7 +262,6 @@ async def review_creative_application(
             db.add(new_user)
             await db.flush()
 
-        # Provision initial CreativeProfile if not present
         existing_profile = (
             await db.execute(select(CreativeProfile).where(CreativeProfile.user_id == new_user.id))
         ).scalar_one_or_none()
@@ -252,8 +283,35 @@ async def review_creative_application(
                 linkedin_url=socials.get("linkedin"),
             )
             db.add(profile)
+            await db.flush()
 
-        # Create invitation token
+            # Import submitted skills
+            for sk in (app.skills or []):
+                if isinstance(sk, str) and sk.strip():
+                    db.add(
+                        CreativeProfileSkill(
+                            profile_id=profile.id,
+                            custom_skill=sk.strip(),
+                            proficiency_level=4,
+                        )
+                    )
+
+            # Import submitted former projects into PortfolioProject showcase
+            for idx, fp in enumerate(app.former_projects or []):
+                if isinstance(fp, dict) and fp.get("title"):
+                    db.add(
+                        PortfolioProject(
+                            profile_id=profile.id,
+                            title=str(fp.get("title"))[:200],
+                            description=fp.get("description") or fp.get("role") or None,
+                            project_url=fp.get("link") or None,
+                            cover_image_url=fp.get("image_url") or None,
+                            is_featured=(idx == 0),
+                            is_public=True,
+                            sort_order=idx + 1,
+                        )
+                    )
+
         raw_token, token_hash = create_invitation_token()
         invitation = UserInvitation(
             user_id=new_user.id,
@@ -264,25 +322,31 @@ async def review_creative_application(
         db.add(invitation)
         app.provisioned_user_id = new_user.id
 
-        # Audit log
-        log = AdminAuditLog(
-            admin_id=admin.id,
-            action=AuditAction.USER_APPROVED,
-            target_user_id=new_user.id,
-            target_resource_type="creative_application",
-            target_resource_id=str(app.id),
-            description=f"Approved creative application for {app.email}. Account provisioned and invitation sent.",
+        db.add(
+            AdminAuditLog(
+                admin_id=admin.id,
+                action=AuditAction.USER_APPROVED,
+                target_user_id=new_user.id,
+                target_resource_type="creative_application",
+                target_resource_id=str(app.id),
+                description=f"Approved creative application for {app.email}. Creative Studio created and invitation sent.",
+            )
         )
-        db.add(log)
         await db.flush()
 
-        # Send emails
-        await email_service.send_application_status(app.email, app.first_name, "approved")
-        await email_service.send_invitation(app.email, app.first_name, raw_token, "creative")
+        try:
+            await email_service.send_application_status(
+                app.email, app.first_name, "approved", role="creative"
+            )
+            await email_service.send_invitation(
+                app.email, app.first_name, raw_token, "creative"
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to send creative approval emails: {exc}")
 
         activation_url = f"{settings.frontend_url}/activate?token={raw_token}"
         return {
-            "message": f"Application approved. Account created and invitation sent to {app.email}.",
+            "message": f"Application approved. Creative Studio created and invitation sent to {app.email}.",
             "user_id": str(new_user.id),
             "activation_url": activation_url,
         }
@@ -293,24 +357,47 @@ async def review_creative_application(
 
     elif payload.action == "reject":
         app.status = CreativeApplicationStatus.REJECTED
-        app.rejection_reason = payload.rejection_reason
-
-        log = AdminAuditLog(
-            admin_id=admin.id,
-            action=AuditAction.USER_REJECTED,
-            target_resource_type="creative_application",
-            target_resource_id=str(app.id),
-            description=f"Rejected creative application for {app.email}.",
+        app.rejection_reason = (
+            payload.rejection_reason
+            or payload.notes
+            or "Application did not meet our vetting criteria."
         )
-        db.add(log)
 
-        await email_service.send_application_status(
-            app.email, app.first_name, "rejected", reason=payload.rejection_reason
+        # Lock out any previously provisioned or matching non-admin user
+        target_user = None
+        if app.provisioned_user_id:
+            target_user = await db.scalar(select(User).where(User.id == app.provisioned_user_id))
+        if not target_user:
+            target_user = await db.scalar(select(User).where(User.email == app.email.lower()))
+
+        if target_user and target_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
+            target_user.status = AccountStatus.REJECTED
+
+        db.add(
+            AdminAuditLog(
+                admin_id=admin.id,
+                action=AuditAction.USER_REJECTED,
+                target_user_id=target_user.id if target_user else None,
+                target_resource_type="creative_application",
+                target_resource_id=str(app.id),
+                description=f"Rejected creative application for {app.email}.",
+            )
         )
-        return {"message": "Application rejected."}
+        await db.flush()
+
+        try:
+            await email_service.send_application_status(
+                app.email, app.first_name, "rejected", reason=app.rejection_reason, role="creative"
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to send creative rejection email: {exc}")
+
+        return {"message": "Creative application rejected and applicant notified."}
 
     elif payload.action == "request_info":
         app.status = CreativeApplicationStatus.MORE_INFO_REQUESTED
+        if payload.rejection_reason:
+            app.rejection_reason = payload.rejection_reason
         return {"message": "Application marked as needing more information."}
 
     else:

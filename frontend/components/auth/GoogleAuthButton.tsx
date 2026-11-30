@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Briefcase, Building2, X } from "lucide-react";
+import { Sparkles, Briefcase, Building2, X, Clock, ArrowRight } from "lucide-react";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
@@ -14,16 +14,25 @@ declare global {
   }
 }
 
+export interface GoogleProfileInfo {
+  email: string;
+  first_name: string;
+  last_name: string;
+  avatar_url?: string | null;
+}
+
 interface GoogleAuthButtonProps {
   defaultRole?: "creative" | "client";
   label?: string;
   onError?: (msg: string) => void;
+  onGoogleVerified?: (info: GoogleProfileInfo) => void;
 }
 
 export function GoogleAuthButton({
   defaultRole,
   label = "Continue with Google",
   onError,
+  onGoogleVerified,
 }: GoogleAuthButtonProps) {
   const router = useRouter();
   const { loginWithGoogle } = useAuthStore();
@@ -31,30 +40,27 @@ export function GoogleAuthButton({
   const [clientId, setClientId] = useState<string>(
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""
   );
-  const [scriptLoaded, setScriptLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Onboarding modal state when a new user signs up with Google from /sign-in
-  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
-  const [pendingUserInfo, setPendingUserInfo] = useState<{
-    email: string;
-    first_name: string;
-    last_name: string;
-    avatar_url?: string | null;
-  } | null>(null);
+  // Onboarding role-picker modal (ONLY redirects to vetting form, never creates an account)
+  const [pendingUserInfo, setPendingUserInfo] = useState<GoogleProfileInfo | null>(null);
   const [selectedRole, setSelectedRole] = useState<"creative" | "client">(
     defaultRole || "creative"
   );
-  const [headline, setHeadline] = useState("");
-  const [organisationName, setOrganisationName] = useState("");
-  const [modalError, setModalError] = useState("");
 
-  // Client ID configuration helper modal if no GOOGLE_CLIENT_ID is set yet
+  // Pending vetting modal if user has already submitted an application awaiting Super Admin approval
+  const [vettingNotice, setVettingNotice] = useState<{
+    email: string;
+    first_name: string;
+    status: string;
+    message: string;
+  } | null>(null);
+
+  // Client ID helper modal if GOOGLE_CLIENT_ID is not yet set
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [tempClientIdInput, setTempClientIdInput] = useState("");
 
   useEffect(() => {
-    // 1. Check localStorage or backend for Google Client ID
     const storedId =
       typeof window !== "undefined" ? localStorage.getItem("ze_google_client_id") || "" : "";
     if (!clientId && storedId) {
@@ -72,15 +78,12 @@ export function GoogleAuthButton({
         // Ignore if offline
       });
 
-    // 2. Load Google Identity Services script
     if (typeof window !== "undefined") {
       if (window.google?.accounts?.oauth2) {
-        setScriptLoaded(true);
         return;
       }
       const existingScript = document.getElementById("google-gsi-script");
       if (existingScript) {
-        existingScript.addEventListener("load", () => setScriptLoaded(true));
         return;
       }
       const script = document.createElement("script");
@@ -88,41 +91,62 @@ export function GoogleAuthButton({
       script.src = "https://accounts.google.com/gsi/client";
       script.async = true;
       script.defer = true;
-      script.onload = () => setScriptLoaded(true);
       document.head.appendChild(script);
     }
   }, []);
 
-  const handleGoogleTokenResponse = async (
-    accessToken: string,
-    roleOverride?: "creative" | "client"
-  ) => {
+  const handleGoogleTokenResponse = async (accessToken: string) => {
     setIsLoading(true);
-    setModalError("");
     if (onError) onError("");
 
     try {
       const result = await loginWithGoogle({
         access_token: accessToken,
-        role: roleOverride || defaultRole,
-        professional_headline: headline || undefined,
-        organisation_name: organisationName || undefined,
       });
 
-      if (result.needs_onboarding) {
-        setPendingGoogleToken(accessToken);
-        setPendingUserInfo({
+      if (result.pending_vetting) {
+        setVettingNotice({
           email: result.email,
           first_name: result.first_name,
-          last_name: result.last_name,
-          avatar_url: result.avatar_url,
+          status: result.application_status || "pending",
+          message:
+            result.message ||
+            "Your application is currently being vetted by our Super Admin team. You will receive an email once your vetting results are ready.",
         });
         setIsLoading(false);
         return;
       }
 
-      setPendingGoogleToken(null);
-      setPendingUserInfo(null);
+      if (result.needs_onboarding) {
+        const googleInfo: GoogleProfileInfo = {
+          email: result.email,
+          first_name: result.first_name,
+          last_name: result.last_name,
+          avatar_url: result.avatar_url,
+        };
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("ze_google_onboarding", JSON.stringify(googleInfo));
+        }
+
+        if (onGoogleVerified) {
+          onGoogleVerified(googleInfo);
+          setIsLoading(false);
+          return;
+        }
+
+        if (defaultRole) {
+          router.push(defaultRole === "creative" ? "/apply/creative?google=1" : "/apply/client?google=1");
+          setIsLoading(false);
+          return;
+        }
+
+        // Open role picker modal on /sign-in so they are directed to the vetting application page
+        setPendingUserInfo(googleInfo);
+        setIsLoading(false);
+        return;
+      }
+
+      // Approved user logged in!
       const user = useAuthStore.getState().user;
       if (user) {
         router.push(getDashboardRoute(user.role));
@@ -133,7 +157,6 @@ export function GoogleAuthButton({
       const msg =
         err?.response?.data?.detail ||
         "Google authentication failed. Please try again.";
-      setModalError(msg);
       if (onError) onError(msg);
     } finally {
       setIsLoading(false);
@@ -170,7 +193,7 @@ export function GoogleAuthButton({
         },
       });
       tokenClient.requestAccessToken({ prompt: "select_account" });
-    } catch (err: any) {
+    } catch {
       setIsLoading(false);
       if (onError) {
         onError("Could not initialize Google Sign-In. Verify your Google OAuth Client ID.");
@@ -204,10 +227,14 @@ export function GoogleAuthButton({
     launchGooglePopup(cleaned);
   };
 
-  const handleCompleteOnboarding = async (e: React.FormEvent) => {
+  const handleProceedToVettingForm = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pendingGoogleToken) return;
-    await handleGoogleTokenResponse(pendingGoogleToken, selectedRole);
+    if (!pendingUserInfo) return;
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("ze_google_onboarding", JSON.stringify(pendingUserInfo));
+    }
+    setPendingUserInfo(null);
+    router.push(selectedRole === "creative" ? "/apply/creative?google=1" : "/apply/client?google=1");
   };
 
   return (
@@ -218,7 +245,6 @@ export function GoogleAuthButton({
         disabled={isLoading}
         className="w-full flex items-center justify-center gap-3 px-5 py-3.5 rounded-full bg-white border border-[#EEEAF5] hover:border-[#7957F5] hover:bg-[#FCFAFF] text-sm font-bold text-[#171526] shadow-sm transition-all disabled:opacity-60"
       >
-        {/* Official Google "G" SVG Logo */}
         <svg className="w-5 h-5" viewBox="0 0 24 24">
           <path
             fill="#4285F4"
@@ -240,8 +266,8 @@ export function GoogleAuthButton({
         <span>{isLoading ? "Connecting to Google..." : label}</span>
       </button>
 
-      {/* Role Selection Modal for New Google Sign-Up Users */}
-      {pendingUserInfo && pendingGoogleToken && (
+      {/* Role Picker Modal for New Google Sign-Ups -> Redirects to Full KYC & Portfolio Vetting Form */}
+      {pendingUserInfo && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-[#EEEAF5]">
             <div className="flex items-center justify-between mb-4">
@@ -266,22 +292,20 @@ export function GoogleAuthButton({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setPendingGoogleToken(null);
-                  setPendingUserInfo(null);
-                }}
+                onClick={() => setPendingUserInfo(null)}
                 className="text-[#777386] hover:text-[#171526]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-[#777386] mb-5">
-              Choose how you want to use <strong className="text-[#171526]">ZE: Creatives</strong>{" "}
-              to finish creating your account:
+            <p className="text-xs text-[#777386] leading-relaxed mb-5">
+              Every member on <strong className="text-[#171526]">ZE: Creatives</strong> is
+              manually vetted by our Super Admin before a workspace is created. Choose your role to
+              complete your verification details, former projects, and ID upload:
             </p>
 
-            <form onSubmit={handleCompleteOnboarding} className="space-y-4">
+            <form onSubmit={handleProceedToVettingForm} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -293,9 +317,9 @@ export function GoogleAuthButton({
                   }`}
                 >
                   <Briefcase className="w-5 h-5 text-[#7957F5] mb-2" />
-                  <p className="text-xs font-extrabold text-[#171526]">I am a Creative</p>
+                  <p className="text-xs font-extrabold text-[#171526]">Creative Talent</p>
                   <p className="text-[11px] text-[#777386] mt-0.5">
-                    Showcase portfolio & apply to roles
+                    Submit portfolio, past projects & ID for vetting
                   </p>
                 </button>
 
@@ -309,44 +333,46 @@ export function GoogleAuthButton({
                   }`}
                 >
                   <Building2 className="w-5 h-5 text-[#7957F5] mb-2" />
-                  <p className="text-xs font-extrabold text-[#171526]">I am a Client</p>
+                  <p className="text-xs font-extrabold text-[#171526]">Client / Employer</p>
                   <p className="text-[11px] text-[#777386] mt-0.5">
-                    Post briefs & hire creative talent
+                    Submit company brief, projects & ID for vetting
                   </p>
                 </button>
               </div>
 
-              {selectedRole === "creative" ? (
-                <Input
-                  label="Your Professional Headline"
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                  placeholder="e.g. Senior Visual Designer & 3D Artist"
-                  required
-                />
-              ) : (
-                <Input
-                  label="Company / Studio Name"
-                  value={organisationName}
-                  onChange={(e) => setOrganisationName(e.target.value)}
-                  placeholder="e.g. Studio Ardent"
-                  required
-                />
-              )}
-
-              {modalError && (
-                <p className="text-xs text-rose-600 font-semibold">{modalError}</p>
-              )}
-
-              <Button
-                type="submit"
-                size="lg"
-                isLoading={isLoading}
-                className="w-full rounded-full shadow-md"
-              >
-                Complete Google Sign-Up
+              <Button type="submit" size="lg" className="w-full rounded-full shadow-md">
+                Continue to Vetting Application <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Pending Vetting Modal */}
+      {vettingNotice && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-[#EEEAF5] text-center">
+            <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
+              <Clock className="w-7 h-7" />
+            </div>
+            <h3 className="text-xl font-extrabold text-[#171526] mb-2">
+              Application Under Vetting Review
+            </h3>
+            <p className="text-xs text-[#777386] leading-relaxed mb-4">
+              Hi <strong>{vettingNotice.first_name}</strong> ({vettingNotice.email}),{" "}
+              {vettingNotice.message}
+            </p>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 uppercase mb-6">
+              Current Status: {vettingNotice.status.replace("_", " ")}
+            </div>
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => setVettingNotice(null)}
+              className="w-full rounded-full"
+            >
+              Got It
+            </Button>
           </div>
         </div>
       )}
@@ -370,9 +396,6 @@ export function GoogleAuthButton({
             <p className="text-xs text-[#777386] leading-relaxed mb-4">
               To activate Google Sign-Up & Login, enter your Google Cloud OAuth 2.0 Web Client ID (
               <code className="text-[#7957F5] font-semibold">*.apps.googleusercontent.com</code>).
-              You can also set <code className="font-semibold">GOOGLE_CLIENT_ID</code> in Render,{" "}
-              <code className="font-semibold">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> in Vercel, or save
-              it permanently in the <strong>Admin Command Center → System Brain</strong>.
             </p>
             <form onSubmit={handleSaveTempClientId} className="space-y-4">
               <Input
