@@ -3,17 +3,42 @@ Public endpoints — no authentication required.
 Jobs, creative profiles, categories browsing.
 """
 from typing import Optional
+from uuid import UUID
 from fastapi import APIRouter, Query
 from sqlalchemy import select, func
 
 from app.core.deps import DBSession
 from app.core.enums import JobStatus, AccountStatus, UserRole
+from app.core.identity import validate_username, normalize_username, is_username_available
 from app.models import (
     Job, CreativeProfile, CreativeProfileCategory, CreativeProfileSkill,
     User, CreativeCategory, Skill, SubscriptionPlan, Announcement
 )
 
 router = APIRouter()
+
+
+@router.get("/check-username")
+async def check_username(username: str = Query(..., min_length=1), db: DBSession = None):
+    """Real-time availability check for user-chosen @username handles."""
+    normalized = normalize_username(username)
+    try:
+        clean = validate_username(normalized)
+    except ValueError as exc:
+        return {
+            "username": normalized,
+            "valid": False,
+            "available": False,
+            "reason": str(exc),
+        }
+
+    available = await is_username_available(db, clean)
+    return {
+        "username": clean,
+        "valid": True,
+        "available": available,
+        "reason": None if available else f"@{clean} is already taken. Try another username.",
+    }
 
 
 @router.get("/jobs")
@@ -123,6 +148,8 @@ async def list_public_creatives(
         query = query.where(
             User.first_name.ilike(f"%{search}%")
             | User.last_name.ilike(f"%{search}%")
+            | User.username.ilike(f"%{search}%")
+            | User.member_id.ilike(f"%{search}%")
             | CreativeProfile.professional_headline.ilike(f"%{search}%")
             | CreativeProfile.bio.ilike(f"%{search}%")
         )
@@ -147,11 +174,10 @@ async def get_public_creative(profile_id: str, db: DBSession):
     from sqlalchemy.orm import selectinload, joinedload
     from fastapi import HTTPException, status as http_status
 
-    result = await db.execute(
+    base_q = (
         select(CreativeProfile)
         .join(User, User.id == CreativeProfile.user_id)
         .where(
-            CreativeProfile.id == profile_id,
             User.status == AccountStatus.ACTIVE,
             CreativeProfile.is_public == True,
         )
@@ -164,6 +190,24 @@ async def get_public_creative(profile_id: str, db: DBSession):
             selectinload(CreativeProfile.education),
         )
     )
+
+    clean_ref = profile_id.strip()
+    is_uuid = False
+    try:
+        UUID(clean_ref)
+        is_uuid = True
+    except ValueError:
+        is_uuid = False
+
+    if is_uuid:
+        query = base_q.where(CreativeProfile.id == clean_ref)
+    else:
+        handle = clean_ref.lstrip("@").lower()
+        query = base_q.where(
+            (User.username == handle) | (func.upper(User.member_id) == clean_ref.upper())
+        )
+
+    result = await db.execute(query)
     profile = result.unique().scalar_one_or_none()
     if not profile:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Creative profile not found.")
@@ -285,6 +329,8 @@ def _format_creative(profile: "CreativeProfile", detailed: bool = False) -> dict
     data = {
         "id": str(profile.id),
         "user_id": str(profile.user_id),
+        "username": user.username,
+        "member_id": user.member_id,
         "first_name": user.first_name,
         "last_name": user.last_name,
         "full_name": f"{user.first_name} {user.last_name}",

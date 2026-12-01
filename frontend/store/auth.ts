@@ -5,6 +5,8 @@ import { authApi } from "@/lib/api";
 interface AuthUser {
   id: string;
   email: string;
+  username?: string | null;
+  member_id?: string | null;
   first_name: string;
   last_name: string;
   role: "super_admin" | "admin" | "client" | "creative";
@@ -66,6 +68,8 @@ export const useAuthStore = create<AuthState>()(
             user: {
               id: data.user_id,
               email: data.email,
+              username: data.username,
+              member_id: data.member_id,
               first_name: data.first_name,
               last_name: data.last_name,
               role: data.role,
@@ -117,6 +121,8 @@ export const useAuthStore = create<AuthState>()(
             user: {
               id: data.user_id,
               email: data.email,
+              username: data.username,
+              member_id: data.member_id,
               first_name: data.first_name,
               last_name: data.last_name,
               role: data.role,

@@ -47,7 +47,9 @@ export default function CreativesDirectoryPage() {
             return {
               id: c.id,
               name: fullName,
-              headline: c.headline || "Verified Creative Specialist",
+              username: c.username || null,
+              member_id: c.member_id || null,
+              headline: c.professional_headline || c.headline || "Verified Creative Specialist",
               category: c.category_name || "Creative Craft",
               location: c.location || "Remote",
               rate: c.hourly_rate ? `$${c.hourly_rate}/hr` : "Contact for Rate",
@@ -190,6 +192,18 @@ export default function CreativesDirectoryPage() {
                             {cr.name}
                             <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
                           </h3>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {cr.username && (
+                              <span className="text-[11px] font-bold text-[#7957F5]">
+                                @{cr.username}
+                              </span>
+                            )}
+                            {cr.member_id && (
+                              <span className="text-[10px] font-mono font-semibold text-[#777386]">
+                                • {cr.member_id}
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs text-[#777386] flex items-center gap-1">
                             <MapPin className="w-3 h-3" /> {cr.location}
                           </span>

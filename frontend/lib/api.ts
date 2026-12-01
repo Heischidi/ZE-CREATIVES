@@ -129,6 +129,8 @@ export const publicApi = {
   getSubscriptionPlans: () => api.get("/public/subscription-plans"),
   getAnnouncements: (role?: string) =>
     api.get("/public/announcements", { params: role ? { role } : undefined }),
+  checkUsername: (username: string) =>
+    api.get("/public/check-username", { params: { username } }),
 };
 
 // ─── Creative Applications ────────────────────────────────────────────────────

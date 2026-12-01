@@ -54,10 +54,25 @@ class EmailService:
             return False
 
     async def send_invitation(
-        self, to_email: str, first_name: str, raw_token: str, role: str
+        self,
+        to_email: str,
+        first_name: str,
+        raw_token: str,
+        role: str,
+        username: Optional[str] = None,
+        member_id: Optional[str] = None,
     ) -> bool:
         activation_url = f"{settings.frontend_url}/activate?token={raw_token}"
         role_label = "Creative Studio" if role == "creative" else "Client Hiring Workspace"
+        identity_block = ""
+        if username or member_id:
+            identity_block = f"""
+            <div style="background: #FCFAFF; border: 1px solid #EEEAF5; border-radius: 10px; padding: 14px 18px; margin: 18px 0;">
+                <p style="margin: 0 0 6px; font-size: 13px; color: #777386; font-weight: 600;">Your Official Ze: Creatives Identity</p>
+                {f'<p style="margin: 4px 0; font-size: 14px;"><strong>Username:</strong> @{username}</p>' if username else ''}
+                {f'<p style="margin: 4px 0; font-size: 14px;"><strong>Unique Member ID:</strong> <code style="color: #7957F5; font-weight: 700;">{member_id}</code></p>' if member_id else ''}
+            </div>
+            """
         subject = "You're invited to Ze: Creatives — Activate Your Workspace"
         html = f"""
         <div style="font-family: 'Inter', sans-serif; max-width: 600px; margin: 0 auto; color: #171526;">
@@ -68,6 +83,7 @@ class EmailService:
             <div style="background: white; padding: 40px; border-radius: 0 0 12px 12px; border: 1px solid #EEEAF5;">
                 <h2>Welcome, {first_name}! 🎉</h2>
                 <p>Your <strong>{role}</strong> application on Ze: Creatives has been approved and your <strong>{role_label}</strong> has now been created.</p>
+                {identity_block}
                 <p>You can sign in directly with your verified Google account on the sign-in page, OR click the button below to set a password and activate your account (link expires in 72 hours).</p>
                 <div style="text-align: center; margin: 32px 0;">
                     <a href="{activation_url}" style="background: #7957F5; color: white; padding: 14px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 16px;">

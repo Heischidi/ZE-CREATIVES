@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.deps import DBSession, ClientUser
 from app.core.enums import NotificationType
+from app.core.identity import validate_username, is_username_available
 from app.models import (
     ClientProfile, CreativeProfile, Job, Conversation,
     ConversationParticipant, Message, Notification
@@ -29,6 +30,7 @@ class ClientProfileUpdate(BaseModel):
     twitter_url: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    username: Optional[str] = None
     phone: Optional[str] = None
 
 
@@ -71,6 +73,8 @@ async def get_my_client_profile(db: DBSession, current_user: ClientUser):
             "id": str(current_user.id),
             "first_name": current_user.first_name,
             "last_name": current_user.last_name,
+            "username": current_user.username,
+            "member_id": current_user.member_id,
             "email": current_user.email,
             "phone": current_user.phone,
         },
@@ -87,6 +91,20 @@ async def update_my_client_profile(payload: ClientProfileUpdate, db: DBSession, 
         db.add(profile)
 
     data = payload.model_dump(exclude_unset=True)
+    if "username" in data:
+        raw_uname = data.pop("username")
+        if raw_uname is not None and str(raw_uname).strip():
+            try:
+                clean_uname = validate_username(str(raw_uname))
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+            if not await is_username_available(db, clean_uname, exclude_user_id=current_user.id):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Username '@{clean_uname}' is already taken.",
+                )
+            current_user.username = clean_uname
+
     for user_field in ("first_name", "last_name", "phone"):
         if user_field in data:
             val = data.pop(user_field)
@@ -98,7 +116,11 @@ async def update_my_client_profile(payload: ClientProfileUpdate, db: DBSession, 
 
     profile.onboarding_completed = True
     await db.flush()
-    return {"message": "Client profile updated successfully."}
+    return {
+        "message": "Client profile updated successfully.",
+        "username": current_user.username,
+        "member_id": current_user.member_id,
+    }
 
 
 @router.post("/invite-creative")

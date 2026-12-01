@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.deps import DBSession, CreativeUser, ActiveUser
 from app.core.enums import AvailabilityStatus
+from app.core.identity import validate_username, is_username_available
 from app.models import (
     CreativeProfile, CreativeProfileCategory, CreativeProfileSkill,
     WorkExperience, Education, CreativeCategory, Skill
@@ -38,6 +39,7 @@ class ProfileUpdateRequest(BaseModel):
     youtube_url: Optional[str] = None
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    username: Optional[str] = None
     phone: Optional[str] = None
     custom_skills: Optional[List[str]] = None
 
@@ -100,6 +102,8 @@ def _format_profile(profile: CreativeProfile, detailed: bool = True):
             "id": str(profile.user.id) if profile.user else "",
             "first_name": profile.user.first_name if profile.user else "",
             "last_name": profile.user.last_name if profile.user else "",
+            "username": profile.user.username if profile.user else None,
+            "member_id": profile.user.member_id if profile.user else None,
             "email": profile.user.email if profile.user else "",
             "phone": profile.user.phone if profile.user else None,
             "avatar_url": profile.user.avatar_url if profile.user else None,
@@ -196,6 +200,20 @@ async def update_my_creative_profile(payload: ProfileUpdateRequest, db: DBSessio
         await db.flush()
 
     data = payload.model_dump(exclude_unset=True)
+    if "username" in data:
+        raw_uname = data.pop("username")
+        if raw_uname is not None and str(raw_uname).strip():
+            try:
+                clean_uname = validate_username(str(raw_uname))
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+            if not await is_username_available(db, clean_uname, exclude_user_id=current_user.id):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Username '@{clean_uname}' is already taken.",
+                )
+            current_user.username = clean_uname
+
     for user_field in ("first_name", "last_name", "phone"):
         if user_field in data:
             val = data.pop(user_field)

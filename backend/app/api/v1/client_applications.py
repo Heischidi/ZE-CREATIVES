@@ -9,6 +9,12 @@ from pydantic import BaseModel, EmailStr, Field
 
 from app.core.deps import DBSession, AdminUser
 from app.core.enums import CreativeApplicationStatus, AccountStatus, UserRole, AuditAction
+from app.core.identity import (
+    validate_username,
+    is_username_available,
+    ensure_unique_username,
+    generate_unique_member_id,
+)
 from app.models import ClientApplication, User, UserInvitation, ClientProfile, AdminAuditLog
 from app.core.security import create_invitation_token, invitation_token_expiry
 from app.core.config import settings
@@ -22,6 +28,7 @@ class ClientApplicationCreate(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
+    username: Optional[str] = Field(None, min_length=3, max_length=30)
     phone: Optional[str] = None
     organisation_name: str = Field(min_length=1, max_length=200)
     industry: Optional[str] = None
@@ -73,10 +80,23 @@ async def submit_client_application(payload: ClientApplicationCreate, db: DBSess
             detail="A pending application with this email already exists.",
         )
 
+    clean_username: Optional[str] = None
+    if payload.username:
+        try:
+            clean_username = validate_username(payload.username)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        if not await is_username_available(db, clean_username):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Username '@{clean_username}' is already taken. Please choose another.",
+            )
+
     app_obj = ClientApplication(
         first_name=payload.first_name.strip(),
         last_name=payload.last_name.strip(),
         email=normalized_email,
+        username=clean_username,
         phone=payload.phone,
         organisation_name=payload.organisation_name.strip(),
         industry=payload.industry,
@@ -147,6 +167,7 @@ async def list_client_applications(
                 "first_name": a.first_name,
                 "last_name": a.last_name,
                 "email": a.email,
+                "username": a.username,
                 "phone": a.phone,
                 "organisation_name": a.organisation_name,
                 "industry": a.industry,
@@ -181,6 +202,7 @@ async def get_client_application(application_id: UUID, db: DBSession, admin: Adm
         "first_name": app_obj.first_name,
         "last_name": app_obj.last_name,
         "email": app_obj.email,
+        "username": app_obj.username,
         "phone": app_obj.phone,
         "organisation_name": app_obj.organisation_name,
         "industry": app_obj.industry,
@@ -236,9 +258,21 @@ async def review_client_application(
             if new_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
                 new_user.status = AccountStatus.INVITATION_SENT
                 new_user.role = UserRole.CLIENT
+            if not new_user.username:
+                new_user.username = await ensure_unique_username(
+                    db, app_obj.username, app_obj.first_name, app_obj.last_name, app_obj.email, exclude_user_id=new_user.id
+                )
+            if not new_user.member_id:
+                new_user.member_id = await generate_unique_member_id(db, UserRole.CLIENT)
         else:
+            assigned_username = await ensure_unique_username(
+                db, app_obj.username, app_obj.first_name, app_obj.last_name, app_obj.email
+            )
+            assigned_member_id = await generate_unique_member_id(db, UserRole.CLIENT)
             new_user = User(
                 email=app_obj.email.lower(),
+                username=assigned_username,
+                member_id=assigned_member_id,
                 first_name=app_obj.first_name,
                 last_name=app_obj.last_name,
                 phone=app_obj.phone,
@@ -297,6 +331,8 @@ async def review_client_application(
                 first_name=new_user.first_name,
                 raw_token=raw_token,
                 role="client",
+                username=new_user.username,
+                member_id=new_user.member_id,
             )
         except Exception as exc:
             logger.warning(f"Failed to send client approval emails: {exc}")
@@ -305,6 +341,8 @@ async def review_client_application(
         return {
             "message": "Client application approved, workspace created, and invitation sent.",
             "user_id": str(new_user.id),
+            "username": new_user.username,
+            "member_id": new_user.member_id,
             "activation_url": activation_url,
         }
 

@@ -15,7 +15,7 @@ import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { clientApplicationsApi } from "@/lib/api";
+import { clientApplicationsApi, publicApi } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageUpload";
 import { GoogleAuthButton, GoogleProfileInfo } from "@/components/auth/GoogleAuthButton";
 
@@ -33,6 +33,7 @@ export default function ClientApplicationPage() {
     firstName: "",
     lastName: "",
     email: "",
+    username: "",
     phone: "",
     organisationName: "",
     industry: "Tech & SaaS",
@@ -55,6 +56,33 @@ export default function ClientApplicationPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState("");
+  const [usernameStatus, setUsernameStatus] = useState<{
+    checking: boolean;
+    available: boolean | null;
+    reason?: string | null;
+  }>({ checking: false, available: null });
+
+  useEffect(() => {
+    const clean = formData.username.trim().replace(/^@+/, "").toLowerCase();
+    if (!clean || clean.length < 3) {
+      setUsernameStatus({ checking: false, available: null });
+      return;
+    }
+    setUsernameStatus({ checking: true, available: null });
+    const timer = setTimeout(async () => {
+      try {
+        const res = await publicApi.checkUsername(clean);
+        setUsernameStatus({
+          checking: false,
+          available: Boolean(res.data?.available),
+          reason: res.data?.reason || null,
+        });
+      } catch {
+        setUsernameStatus({ checking: false, available: null });
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [formData.username]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -127,6 +155,16 @@ export default function ClientApplicationPage() {
     e.preventDefault();
     setError("");
 
+    const cleanUsername = formData.username.trim().replace(/^@+/, "").toLowerCase();
+    if (!cleanUsername || cleanUsername.length < 3) {
+      setError("Please choose a username (at least 3 characters).");
+      return;
+    }
+    if (usernameStatus.available === false) {
+      setError(usernameStatus.reason || "That username is unavailable. Please choose another.");
+      return;
+    }
+
     if (!idFrontDoc) {
       setError(
         "Please upload a picture of your Means of Identification (Driver's License, International Passport, or NIN) before submitting."
@@ -163,6 +201,7 @@ export default function ClientApplicationPage() {
         first_name: formData.firstName,
         last_name: formData.lastName,
         email: formData.email,
+        username: cleanUsername,
         phone: formData.phone,
         organisation_name: formData.organisationName,
         industry: formData.industry,
@@ -310,6 +349,42 @@ export default function ClientApplicationPage() {
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       placeholder="+234 800 000 0000"
                     />
+                  </div>
+
+                  {/* Chosen Username & Unique Client ID Preview */}
+                  <div className="mt-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] space-y-2">
+                    <Input
+                      label="Choose Your Username (@handle)"
+                      required
+                      value={formData.username}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          username: e.target.value.replace(/^@+/, "").toLowerCase(),
+                        })
+                      }
+                      placeholder="e.g. apex_studios"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      {usernameStatus.checking ? (
+                        <span className="text-[#777386]">Checking username availability...</span>
+                      ) : usernameStatus.available === true ? (
+                        <span className="font-bold text-emerald-700">
+                          ✓ @{formData.username} is available!
+                        </span>
+                      ) : usernameStatus.available === false ? (
+                        <span className="font-bold text-rose-600">
+                          ✕ {usernameStatus.reason || "Username unavailable"}
+                        </span>
+                      ) : (
+                        <span className="text-[#777386]">
+                          3–30 chars (lowercase letters, numbers, dots, underscores, hyphens)
+                        </span>
+                      )}
+                      <span className="text-[#7957F5] font-semibold">
+                        Unique Client ID (e.g. ZEC-CL-XXXXXX) assigned upon approval
+                      </span>
+                    </div>
                   </div>
                 </div>
 

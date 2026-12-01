@@ -18,6 +18,7 @@ from app.core.enums import (
     JobStatus, AvailabilityStatus,
 )
 from app.core.security import create_invitation_token, invitation_token_expiry
+from app.core.identity import ensure_unique_username, generate_unique_member_id
 from app.models import (
     User, CreativeProfile, ClientProfile, Job, JobApplication,
     CreativeApplication, ClientApplication, AdminAuditLog, UserInvitation,
@@ -116,6 +117,7 @@ class CreateUserRequest(BaseModel):
     email: EmailStr
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
+    username: Optional[str] = None
     phone: Optional[str] = None
     role: UserRole
 
@@ -133,8 +135,15 @@ async def create_user(payload: CreateUserRequest, db: DBSession, admin: AdminUse
     if existing.scalar_one_or_none():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered.")
 
+    assigned_username = await ensure_unique_username(
+        db, payload.username, payload.first_name, payload.last_name, payload.email
+    )
+    assigned_member_id = await generate_unique_member_id(db, payload.role)
+
     user = User(
         email=payload.email.lower(),
+        username=assigned_username,
+        member_id=assigned_member_id,
         first_name=payload.first_name,
         last_name=payload.last_name,
         phone=payload.phone,
@@ -162,7 +171,14 @@ async def create_user(payload: CreateUserRequest, db: DBSession, admin: AdminUse
     db.add(log)
     await db.flush()
 
-    await email_service.send_invitation(user.email, user.first_name, raw_token, payload.role.value)
+    await email_service.send_invitation(
+        user.email,
+        user.first_name,
+        raw_token,
+        payload.role.value,
+        username=user.username,
+        member_id=user.member_id,
+    )
 
     if payload.role == UserRole.CREATIVE:
         db.add(CreativeProfile(user_id=user.id, is_public=True))
@@ -172,6 +188,8 @@ async def create_user(payload: CreateUserRequest, db: DBSession, admin: AdminUse
     return {
         "message": f"Account created and invitation sent to {user.email}.",
         "user_id": str(user.id),
+        "username": user.username,
+        "member_id": user.member_id,
         "activation_url": f"{settings.frontend_url}/activate?token={raw_token}",
     }
 
@@ -196,6 +214,8 @@ async def list_users(
             User.first_name.ilike(f"%{search}%")
             | User.last_name.ilike(f"%{search}%")
             | User.email.ilike(f"%{search}%")
+            | User.username.ilike(f"%{search}%")
+            | User.member_id.ilike(f"%{search}%")
         )
 
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
@@ -303,8 +323,14 @@ async def create_admin(payload: CreateAdminRequest, db: DBSession, super_admin: 
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered.")
 
     role = UserRole.SUPER_ADMIN if payload.is_super_admin else UserRole.ADMIN
+    assigned_username = await ensure_unique_username(
+        db, None, payload.first_name, payload.last_name, payload.email
+    )
+    assigned_member_id = await generate_unique_member_id(db, role)
     user = User(
         email=payload.email.lower(),
+        username=assigned_username,
+        member_id=assigned_member_id,
         first_name=payload.first_name,
         last_name=payload.last_name,
         role=role,
@@ -373,6 +399,8 @@ async def admin_list_creatives(db: DBSession, admin: AdminUser):
             "last_name": u.last_name,
             "name": f"{u.first_name} {u.last_name}",
             "email": u.email,
+            "username": u.username,
+            "member_id": u.member_id,
             "phone": u.phone,
             "status": u.status.value,
             "is_email_verified": u.is_email_verified,
@@ -486,6 +514,8 @@ async def admin_list_clients(db: DBSession, admin: AdminUser):
             "last_name": u.last_name,
             "contact_name": f"{u.first_name} {u.last_name}",
             "email": u.email,
+            "username": u.username,
+            "member_id": u.member_id,
             "phone": u.phone,
             "status": u.status.value,
             "created_at": u.created_at.isoformat(),
@@ -781,6 +811,8 @@ def _format_user(user: User, detailed: bool = False) -> dict:
     data = {
         "id": str(user.id),
         "email": user.email,
+        "username": user.username,
+        "member_id": user.member_id,
         "first_name": user.first_name,
         "last_name": user.last_name,
         "role": user.role.value,

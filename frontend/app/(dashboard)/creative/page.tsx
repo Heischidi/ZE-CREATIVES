@@ -91,6 +91,8 @@ interface CreativeProfileData {
     id?: string;
     first_name: string;
     last_name: string;
+    username?: string | null;
+    member_id?: string | null;
     email?: string;
     phone?: string | null;
     avatar_url?: string | null;
@@ -320,6 +322,7 @@ export default function CreativeDashboardPage() {
   // ─── Profile, Skills, Experience & Education Form States ────────────────────
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [username, setUsername] = useState("");
   const [phone, setPhone] = useState("");
   const [headline, setHeadline] = useState("");
   const [bio, setBio] = useState("");
@@ -406,6 +409,7 @@ export default function CreativeDashboardPage() {
           setProfile(p);
           setFirstName(p.user?.first_name || "");
           setLastName(p.user?.last_name || "");
+          setUsername(p.user?.username || "");
           setPhone(p.user?.phone || "");
           setHeadline(p.professional_headline || "");
           setBio(p.bio || "");
@@ -803,6 +807,7 @@ export default function CreativeDashboardPage() {
       await creativeProfileApi.update({
         first_name: firstName.trim() || undefined,
         last_name: lastName.trim() || undefined,
+        username: username.trim() || undefined,
         phone: phone.trim() || null,
         professional_headline: headline.trim() || null,
         bio: bio.trim() || null,
@@ -828,13 +833,14 @@ export default function CreativeDashboardPage() {
       });
       setNotice({
         type: "success",
-        text: "Creative profile, rates, social links, and skills saved.",
+        text: "Creative profile, username, rates, social links, and skills saved.",
       });
       await fetchStudioData(true);
-    } catch {
+      await useAuthStore.getState().fetchMe();
+    } catch (err: any) {
       setNotice({
         type: "warning",
-        text: "Could not save profile updates.",
+        text: err?.response?.data?.detail || "Could not save profile updates.",
       });
     } finally {
       setSavingProfile(false);
@@ -1007,6 +1013,16 @@ export default function CreativeDashboardPage() {
                   <Badge variant="success" size="sm">
                     Verified Creative
                   </Badge>
+                  {(profile?.user?.username || user?.username) && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                      @{profile?.user?.username || user?.username}
+                    </span>
+                  )}
+                  {(profile?.user?.member_id || user?.member_id) && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[11px] font-mono font-bold">
+                      {profile?.user?.member_id || user?.member_id}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
                   {profile?.professional_headline ||
@@ -2008,6 +2024,25 @@ export default function CreativeDashboardPage() {
                     </p>
 
                     <form onSubmit={handleSaveProfile} className="space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                        <Input
+                          label="Username (@handle)"
+                          value={username}
+                          onChange={(e) =>
+                            setUsername(e.target.value.replace(/^@+/, "").toLowerCase())
+                          }
+                          placeholder="your_username"
+                        />
+                        <div>
+                          <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
+                            Unique Creative ID
+                          </label>
+                          <div className="w-full rounded-2xl bg-white border border-[#EEEAF5] px-4 py-3 text-sm font-mono font-bold text-[#7957F5]">
+                            {profile?.user?.member_id || user?.member_id || "Assigned"}
+                          </div>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <Input
                           label="First Name"

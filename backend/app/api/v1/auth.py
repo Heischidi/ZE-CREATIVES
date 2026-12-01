@@ -202,6 +202,8 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
             first_name=user.first_name,
             last_name=user.last_name,
             email=user.email,
+            username=user.username,
+            member_id=user.member_id,
             avatar_url=user.avatar_url,
         )
 
@@ -305,6 +307,8 @@ async def login(payload: LoginRequest, db: DBSession):
         first_name=user.first_name,
         last_name=user.last_name,
         email=user.email,
+        username=user.username,
+        member_id=user.member_id,
         avatar_url=user.avatar_url,
     )
 
@@ -338,6 +342,8 @@ async def refresh_token(payload: RefreshRequest, db: DBSession):
         first_name=user.first_name,
         last_name=user.last_name,
         email=user.email,
+        username=user.username,
+        member_id=user.member_id,
         avatar_url=user.avatar_url,
     )
 
@@ -431,6 +437,8 @@ async def get_me(current_user: ActiveUser):
     return {
         "id": str(current_user.id),
         "email": current_user.email,
+        "username": current_user.username,
+        "member_id": current_user.member_id,
         "first_name": current_user.first_name,
         "last_name": current_user.last_name,
         "role": current_user.role.value,

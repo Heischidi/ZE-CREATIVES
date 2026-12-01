@@ -120,8 +120,10 @@ export default function CreativeProfileDetailPage() {
         setCreative({
           id: d.id,
           user_id: d.user_id || "",
+          username: d.username || null,
+          member_id: d.member_id || null,
           name: `${d.first_name || ""} ${d.last_name || ""}`.trim() || "Creative",
-          headline: d.headline || "Verified Creative Professional",
+          headline: d.professional_headline || d.headline || "Verified Creative Professional",
           location: d.location || "Remote",
           hourlyRate: d.hourly_rate ? `$${d.hourly_rate} / hr` : "Contact for Rate",
           projectRate: d.project_rate_min ? `From $${d.project_rate_min} / project` : "",
@@ -244,7 +246,7 @@ export default function CreativeProfileDetailPage() {
                 </div>
               )}
               <div>
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171526]">
                     {creative.name}
                   </h1>
@@ -252,6 +254,16 @@ export default function CreativeProfileDetailPage() {
                   <Badge variant="subtle" size="sm">
                     Verified Creative
                   </Badge>
+                  {creative.username && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-xs font-bold">
+                      @{creative.username}
+                    </span>
+                  )}
+                  {creative.member_id && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[11px] font-mono font-bold">
+                      {creative.member_id}
+                    </span>
+                  )}
                 </div>
                 <p className="text-sm font-semibold text-[#171526]">{creative.headline}</p>
                 <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-[#777386]">

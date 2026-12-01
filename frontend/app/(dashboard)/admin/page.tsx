@@ -55,6 +55,7 @@ interface CreativeAppItem {
   first_name: string;
   last_name: string;
   email: string;
+  username?: string | null;
   phone?: string | null;
   location?: string | null;
   professional_headline?: string | null;
@@ -90,6 +91,7 @@ interface ClientAppItem {
   first_name: string;
   last_name: string;
   email: string;
+  username?: string | null;
   phone?: string | null;
   organisation_name: string;
   industry?: string | null;
@@ -126,6 +128,8 @@ interface CreativeRosterItem {
   last_name: string;
   name: string;
   email: string;
+  username?: string | null;
+  member_id?: string | null;
   phone?: string | null;
   status: string;
   created_at: string;
@@ -167,6 +171,8 @@ interface ClientRosterItem {
   last_name: string;
   contact_name: string;
   email: string;
+  username?: string | null;
+  member_id?: string | null;
   phone?: string | null;
   status: string;
   created_at: string;
@@ -672,6 +678,8 @@ export default function AdminDashboardPage() {
       !q ||
       c.name.toLowerCase().includes(q) ||
       c.email.toLowerCase().includes(q) ||
+      (c.username || "").toLowerCase().includes(q) ||
+      (c.member_id || "").toLowerCase().includes(q) ||
       (c.professional_headline || "").toLowerCase().includes(q) ||
       (c.location || "").toLowerCase().includes(q)
     );
@@ -684,6 +692,8 @@ export default function AdminDashboardPage() {
       c.organisation_name.toLowerCase().includes(q) ||
       c.contact_name.toLowerCase().includes(q) ||
       c.email.toLowerCase().includes(q) ||
+      (c.username || "").toLowerCase().includes(q) ||
+      (c.member_id || "").toLowerCase().includes(q) ||
       (c.industry || "").toLowerCase().includes(q)
     );
   });
@@ -1245,6 +1255,11 @@ export default function AdminDashboardPage() {
                         <span className="text-base font-extrabold text-[#171526]">
                           {app.first_name} {app.last_name}
                         </span>
+                        {app.username && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                            @{app.username}
+                          </span>
+                        )}
                         <span className="text-xs text-[#777386]">({app.email})</span>
                         <Badge
                           variant={
@@ -1414,6 +1429,11 @@ export default function AdminDashboardPage() {
                         <span className="text-base font-extrabold text-[#171526]">
                           {cl.organisation_name}
                         </span>
+                        {cl.username && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                            @{cl.username}
+                          </span>
+                        )}
                         <Badge
                           variant={
                             cl.status === "approved"
@@ -1548,8 +1568,18 @@ export default function AdminDashboardPage() {
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-base font-extrabold text-[#171526]">{cr.name}</h3>
+                            {cr.username && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                                @{cr.username}
+                              </span>
+                            )}
+                            {cr.member_id && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
+                                {cr.member_id}
+                              </span>
+                            )}
                             <Badge
                               variant={
                                 cr.status === "active"
@@ -1712,10 +1742,20 @@ export default function AdminDashboardPage() {
                     <div>
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-base font-extrabold text-[#171526]">
                               {cl.organisation_name}
                             </h3>
+                            {cl.username && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                                @{cl.username}
+                              </span>
+                            )}
+                            {cl.member_id && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
+                                {cl.member_id}
+                              </span>
+                            )}
                             <Badge
                               variant={
                                 cl.status === "active"

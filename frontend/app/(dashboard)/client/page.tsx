@@ -80,6 +80,8 @@ interface ClientProfileData {
     id?: string;
     first_name: string;
     last_name: string;
+    username?: string | null;
+    member_id?: string | null;
     email: string;
     phone?: string | null;
   } | null;
@@ -329,6 +331,7 @@ export default function ClientDashboardPage() {
   const [orgDescription, setOrgDescription] = useState("");
   const [contactFirstName, setContactFirstName] = useState("");
   const [contactLastName, setContactLastName] = useState("");
+  const [contactUsername, setContactUsername] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [savingOrg, setSavingOrg] = useState(false);
 
@@ -394,6 +397,7 @@ export default function ClientDashboardPage() {
         setOrgDescription(p.description || "");
         setContactFirstName(p.user?.first_name || "");
         setContactLastName(p.user?.last_name || "");
+        setContactUsername(p.user?.username || "");
         setContactPhone(p.user?.phone || "");
       }
 
@@ -832,17 +836,19 @@ export default function ClientDashboardPage() {
         description: orgDescription.trim() || null,
         first_name: contactFirstName.trim() || undefined,
         last_name: contactLastName.trim() || undefined,
+        username: contactUsername.trim() || undefined,
         phone: contactPhone.trim() || null,
       });
       setNotice({
         type: "success",
-        text: "Organisation profile and brand identity updated.",
+        text: "Organisation profile, username, and brand identity updated.",
       });
       await fetchWorkspaceData(true);
-    } catch {
+      await useAuthStore.getState().fetchMe();
+    } catch (err: any) {
       setNotice({
         type: "warning",
-        text: "Failed to update organisation settings.",
+        text: err?.response?.data?.detail || "Failed to update organisation settings.",
       });
     } finally {
       setSavingOrg(false);
@@ -952,6 +958,16 @@ export default function ClientDashboardPage() {
                     <Badge variant="subtle" size="sm">
                       Client Workspace
                     </Badge>
+                  )}
+                  {(profile?.user?.username || user?.username) && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                      @{profile?.user?.username || user?.username}
+                    </span>
+                  )}
+                  {(profile?.user?.member_id || user?.member_id) && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[11px] font-mono font-bold">
+                      {profile?.user?.member_id || user?.member_id}
+                    </span>
                   )}
                 </div>
                 <p className="text-xs text-[#777386] mt-1">
@@ -2191,8 +2207,26 @@ export default function ClientDashboardPage() {
 
                     <div className="pt-4 border-t border-[#EEEAF5]">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-[#171526] mb-3">
-                        Primary Hiring Contact
+                        Primary Hiring Contact &amp; Client Identity
                       </h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                        <Input
+                          label="Username (@handle)"
+                          value={contactUsername}
+                          onChange={(e) =>
+                            setContactUsername(e.target.value.replace(/^@+/, "").toLowerCase())
+                          }
+                          placeholder="your_username"
+                        />
+                        <div>
+                          <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
+                            Unique Client ID
+                          </label>
+                          <div className="w-full rounded-2xl bg-white border border-[#EEEAF5] px-4 py-3 text-sm font-mono font-bold text-[#7957F5]">
+                            {profile?.user?.member_id || user?.member_id || "Assigned"}
+                          </div>
+                        </div>
+                      </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <Input
                           label="First Name"

@@ -125,6 +125,16 @@ export function Navbar() {
                         <p className="text-xs font-bold text-[#171526] truncate">
                           {user.first_name} {user.last_name}
                         </p>
+                        {user.username && (
+                          <p className="text-[11px] font-semibold text-[#7957F5] truncate">
+                            @{user.username}
+                          </p>
+                        )}
+                        {user.member_id && (
+                          <p className="text-[10px] font-mono text-[#777386] mt-0.5">
+                            ID: {user.member_id}
+                          </p>
+                        )}
                         <p className="text-[11px] text-[#777386] truncate">{user.email}</p>
                       </div>
 

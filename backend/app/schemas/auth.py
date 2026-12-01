@@ -21,6 +21,8 @@ class TokenResponse(BaseModel):
     first_name: str
     last_name: str
     email: str
+    username: Optional[str] = None
+    member_id: Optional[str] = None
     avatar_url: Optional[str] = None
 
 
@@ -46,6 +48,8 @@ class GoogleAuthResponse(BaseModel):
     first_name: str = ""
     last_name: str = ""
     email: str = ""
+    username: Optional[str] = None
+    member_id: Optional[str] = None
     avatar_url: Optional[str] = None
 
 

@@ -14,6 +14,12 @@ from pydantic import BaseModel, EmailStr, Field
 
 from app.core.deps import DBSession, AdminUser
 from app.core.enums import CreativeApplicationStatus, AccountStatus, UserRole, AuditAction, AvailabilityStatus
+from app.core.identity import (
+    validate_username,
+    is_username_available,
+    ensure_unique_username,
+    generate_unique_member_id,
+)
 from app.models import CreativeApplication, CreativeProfile, CreativeProfileSkill, PortfolioProject, User, UserInvitation, AdminAuditLog
 from app.core.security import create_invitation_token, invitation_token_expiry
 from app.core.config import settings
@@ -29,6 +35,7 @@ class CreativeApplicationCreate(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
+    username: Optional[str] = Field(None, min_length=3, max_length=30)
     phone: Optional[str] = None
     location: Optional[str] = None
     professional_headline: Optional[str] = Field(None, max_length=200)
@@ -83,10 +90,23 @@ async def submit_creative_application(payload: CreativeApplicationCreate, db: DB
             detail="An application with this email is already pending vetting review.",
         )
 
+    clean_username: Optional[str] = None
+    if payload.username:
+        try:
+            clean_username = validate_username(payload.username)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        if not await is_username_available(db, clean_username):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Username '@{clean_username}' is already taken. Please choose another.",
+            )
+
     application = CreativeApplication(
         first_name=payload.first_name.strip(),
         last_name=payload.last_name.strip(),
         email=normalized_email,
+        username=clean_username,
         phone=payload.phone,
         location=payload.location,
         professional_headline=payload.professional_headline,
@@ -157,6 +177,7 @@ async def list_creative_applications(
                 "first_name": a.first_name,
                 "last_name": a.last_name,
                 "email": a.email,
+                "username": a.username,
                 "phone": a.phone,
                 "location": a.location,
                 "professional_headline": a.professional_headline,
@@ -193,6 +214,7 @@ async def get_creative_application(application_id: UUID, db: DBSession, admin: A
         "first_name": app.first_name,
         "last_name": app.last_name,
         "email": app.email,
+        "username": app.username,
         "phone": app.phone,
         "location": app.location,
         "professional_headline": app.professional_headline,
@@ -250,9 +272,21 @@ async def review_creative_application(
             if new_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
                 new_user.status = AccountStatus.INVITATION_SENT
                 new_user.role = UserRole.CREATIVE
+            if not new_user.username:
+                new_user.username = await ensure_unique_username(
+                    db, app.username, app.first_name, app.last_name, app.email, exclude_user_id=new_user.id
+                )
+            if not new_user.member_id:
+                new_user.member_id = await generate_unique_member_id(db, UserRole.CREATIVE)
         else:
+            assigned_username = await ensure_unique_username(
+                db, app.username, app.first_name, app.last_name, app.email
+            )
+            assigned_member_id = await generate_unique_member_id(db, UserRole.CREATIVE)
             new_user = User(
                 email=app.email.lower(),
+                username=assigned_username,
+                member_id=assigned_member_id,
                 first_name=app.first_name,
                 last_name=app.last_name,
                 phone=app.phone,
@@ -339,7 +373,12 @@ async def review_creative_application(
                 app.email, app.first_name, "approved", role="creative"
             )
             await email_service.send_invitation(
-                app.email, app.first_name, raw_token, "creative"
+                app.email,
+                app.first_name,
+                raw_token,
+                "creative",
+                username=new_user.username,
+                member_id=new_user.member_id,
             )
         except Exception as exc:
             logger.warning(f"Failed to send creative approval emails: {exc}")
@@ -348,6 +387,8 @@ async def review_creative_application(
         return {
             "message": f"Application approved. Creative Studio created and invitation sent to {app.email}.",
             "user_id": str(new_user.id),
+            "username": new_user.username,
+            "member_id": new_user.member_id,
             "activation_url": activation_url,
         }
 
