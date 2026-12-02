@@ -256,6 +256,10 @@ export default function CreativeDashboardPage() {
       router.replace("/sign-in");
       return;
     }
+    if (user.status && user.status !== "active") {
+      router.replace("/sign-in");
+      return;
+    }
     if (user.role !== "creative") {
       router.replace(getDashboardRoute(user.role));
     }

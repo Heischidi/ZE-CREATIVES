@@ -57,7 +57,7 @@ export default function SignInPage() {
         <div className="text-center mb-6">
           <h1 className="text-2xl font-extrabold text-[#171526]">Welcome to Ze: Creatives</h1>
           <p className="text-xs text-[#777386] mt-1.5">
-            Sign in or create your Creative / Client account with Google
+            Approved members sign straight in — new Google accounts will be guided to our vetting application first.
           </p>
         </div>
 

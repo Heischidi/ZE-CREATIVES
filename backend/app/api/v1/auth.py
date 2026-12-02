@@ -143,7 +143,9 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
     picture = google_info.get("picture")
 
     # ─── CASE 1: Existing Approved User ──────────────────────────────────
-    result = await db.execute(select(User).where(User.email == email))
+    result = await db.execute(
+        select(User).where(User.email == email, User.deleted_at.is_(None))
+    )
     user = result.scalar_one_or_none()
 
     if user:
@@ -175,6 +177,20 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
             for inv in inv_res.scalars().all():
                 inv.is_used = True
                 inv.used_at = datetime.now(timezone.utc)
+        elif user.status == AccountStatus.PENDING_REVIEW:
+            return GoogleAuthResponse(
+                needs_onboarding=False,
+                pending_vetting=True,
+                application_status="pending",
+                message=(
+                    "Your application is currently under review by the Ze: Creatives vetting team. "
+                    "You will receive an email once your vetting results are ready."
+                ),
+                first_name=user.first_name,
+                last_name=user.last_name,
+                email=user.email,
+                avatar_url=user.avatar_url or picture,
+            )
         elif user.status != AccountStatus.ACTIVE:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -271,7 +287,9 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, db: DBSession):
-    result = await db.execute(select(User).where(User.email == payload.email.lower()))
+    result = await db.execute(
+        select(User).where(User.email == payload.email.lower(), User.deleted_at.is_(None))
+    )
     user = result.scalar_one_or_none()
 
     if not user or not user.hashed_password:
@@ -324,7 +342,9 @@ async def refresh_token(payload: RefreshRequest, db: DBSession):
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
 
-    result = await db.execute(select(User).where(User.id == UUID(user_id)))
+    result = await db.execute(
+        select(User).where(User.id == UUID(user_id), User.deleted_at.is_(None))
+    )
     user = result.scalar_one_or_none()
     if not user or user.status != AccountStatus.ACTIVE:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive.")

@@ -245,6 +245,10 @@ export default function ClientDashboardPage() {
       router.replace("/sign-in");
       return;
     }
+    if (user.status && user.status !== "active") {
+      router.replace("/sign-in");
+      return;
+    }
     if (user.role !== "client") {
       router.replace(getDashboardRoute(user.role));
     }
