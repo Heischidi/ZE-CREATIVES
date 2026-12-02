@@ -4,9 +4,13 @@ Jobs, creative profiles, categories browsing.
 """
 from typing import Optional
 from uuid import UUID
-from fastapi import APIRouter, Query
+import qrcode
+from fastapi import APIRouter, Query, HTTPException, status as http_status
+from fastapi.responses import Response
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload, joinedload
 
+from app.core.config import settings
 from app.core.deps import DBSession
 from app.core.enums import JobStatus, AccountStatus, UserRole
 from app.core.identity import validate_username, normalize_username, is_username_available
@@ -16,6 +20,142 @@ from app.models import (
 )
 
 router = APIRouter()
+
+
+def _public_site_url() -> str:
+    url = settings.frontend_url
+    if not url or "localhost" in url or "127.0.0.1" in url:
+        return "https://ze-creatives.vercel.app"
+    return url
+
+
+def _build_qr_svg(data: str) -> str:
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        box_size=10,
+        border=3,
+    )
+    qr.add_data(data)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    size = len(matrix)
+    box = 10
+    dim = size * box
+    rects = []
+    for r_idx, row in enumerate(matrix):
+        for c_idx, cell in enumerate(row):
+            if cell:
+                rects.append(
+                    f'<rect x="{c_idx * box}" y="{r_idx * box}" width="{box}" height="{box}" fill="#2E2838"/>'
+                )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" width="{dim}" height="{dim}" shape-rendering="crispEdges">'
+        f'<rect width="{dim}" height="{dim}" fill="#FFFFFF"/>'
+        f'{"".join(rects)}'
+        f'</svg>'
+    )
+
+
+async def _resolve_creative_for_verify(db: DBSession, identifier: str) -> Optional[CreativeProfile]:
+    clean = identifier.strip()
+    if not clean:
+        return None
+
+    base_q = (
+        select(CreativeProfile)
+        .join(User, User.id == CreativeProfile.user_id)
+        .where(User.role == UserRole.CREATIVE, User.deleted_at.is_(None))
+        .options(
+            joinedload(CreativeProfile.user),
+            selectinload(CreativeProfile.categories).selectinload(CreativeProfileCategory.category),
+            selectinload(CreativeProfile.skills).selectinload(CreativeProfileSkill.skill),
+        )
+    )
+
+    is_uuid = False
+    try:
+        UUID(clean)
+        is_uuid = True
+    except ValueError:
+        is_uuid = False
+
+    if is_uuid:
+        query = base_q.where((CreativeProfile.id == clean) | (User.id == clean))
+    else:
+        handle = clean.lstrip("@").lower()
+        query = base_q.where(
+            (func.upper(User.member_id) == clean.upper()) | (User.username == handle)
+        )
+
+    res = await db.execute(query)
+    return res.unique().scalar_one_or_none()
+
+
+@router.get("/verify/{identifier}")
+async def verify_creative_identity(identifier: str, db: DBSession):
+    """Live public verification endpoint invoked when anyone scans a Creative's QR code."""
+    profile = await _resolve_creative_for_verify(db, identifier)
+    if not profile or not profile.user:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="No Ze: Creatives member matches this verification code.",
+        )
+
+    user = profile.user
+    is_verified = user.status == AccountStatus.ACTIVE
+    member_ref = user.member_id or str(profile.id)
+    verify_url = f"{_public_site_url()}/verify/{member_ref}"
+    qr_path = f"/api/v1/public/creatives/{member_ref}/qr.svg"
+
+    return {
+        "verified": is_verified,
+        "status": user.status.value,
+        "badge_label": "Official Verified Zë Creative" if is_verified else f"Status: {user.status.value.replace('_', ' ').title()}",
+        "member_id": user.member_id,
+        "username": user.username,
+        "profile_id": str(profile.id),
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "full_name": f"{user.first_name} {user.last_name}".strip(),
+        "avatar_url": user.avatar_url,
+        "headline": profile.professional_headline,
+        "bio": profile.bio,
+        "location": profile.location,
+        "availability": profile.availability.value if profile.availability else "available",
+        "portfolio_url": profile.website_url,
+        "is_public": profile.is_public,
+        "member_since": user.created_at.isoformat() if user.created_at else None,
+        "verification_url": verify_url,
+        "qr_svg_url": qr_path,
+        "categories": [
+            c.category.name for c in (profile.categories or []) if getattr(c, "category", None)
+        ],
+        "skills": [
+            (s.skill.name if getattr(s, "skill", None) else s.custom_skill)
+            for s in (profile.skills or [])
+            if (getattr(s, "skill", None) or s.custom_skill)
+        ],
+    }
+
+
+@router.get("/creatives/{identifier}/qr.svg")
+async def get_creative_qr_svg(identifier: str, db: DBSession):
+    """Auto-generate a permanent high-contrast QR SVG encoding the Creative's live verification URL."""
+    profile = await _resolve_creative_for_verify(db, identifier)
+    if not profile or not profile.user:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Creative not found for QR generation.",
+        )
+    member_ref = profile.user.member_id or str(profile.id)
+    verify_url = f"{_public_site_url()}/verify/{member_ref}"
+    svg_xml = _build_qr_svg(verify_url)
+    return Response(
+        content=svg_xml,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @router.get("/check-username")
@@ -326,11 +466,14 @@ def _format_job(job: Job, detailed: bool = False) -> dict:
 
 def _format_creative(profile: "CreativeProfile", detailed: bool = False) -> dict:
     user = profile.user
+    member_ref = user.member_id or str(profile.id)
     data = {
         "id": str(profile.id),
         "user_id": str(profile.user_id),
         "username": user.username,
         "member_id": user.member_id,
+        "verification_url": f"{_public_site_url()}/verify/{member_ref}",
+        "qr_svg_url": f"/api/v1/public/creatives/{member_ref}/qr.svg",
         "first_name": user.first_name,
         "last_name": user.last_name,
         "full_name": f"{user.first_name} {user.last_name}",

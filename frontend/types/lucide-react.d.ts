@@ -109,6 +109,7 @@ declare module "lucide-react" {
   export const Shield: LucideIcon;
   export const Terminal: LucideIcon;
   export const Database: LucideIcon;
+  export const QrCode: LucideIcon;
 
   const icons: Record<string, LucideIcon>;
   export default icons;

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -10,10 +10,17 @@ const inter = Inter({
   weight: ["300", "400", "500", "600", "700", "800", "900"],
 });
 
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-serif-brand",
+  display: "swap",
+  weight: ["400", "500", "600", "700"],
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Ze: Creatives — Creative Jobs. Real Opportunities.",
-    template: "%s | Ze: Creatives",
+    default: "Zë | Creatives Studio — Creative Jobs. Real Opportunities.",
+    template: "%s | Zë | Creatives Studio",
   },
   description:
     "Ze: Creatives is a curated creative talent marketplace connecting ambitious clients with talented creative professionals across design, photography, film, music, fashion, tech, and more.",
@@ -46,7 +53,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={inter.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${playfair.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="min-h-screen bg-brand-bg antialiased" suppressHydrationWarning>
         <Providers>{children}</Providers>
       </body>

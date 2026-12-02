@@ -66,11 +66,17 @@ class EmailService:
         role_label = "Creative Studio" if role == "creative" else "Client Hiring Workspace"
         identity_block = ""
         if username or member_id:
+            qr_pass_link = (
+                f'<p style="margin: 8px 0 0; font-size: 13px;"><strong>Verified QR Pass:</strong> <a href="{settings.frontend_url}/verify/{member_id}" style="color: #7957F5;">View &amp; Download QR Pass ↗</a></p>'
+                if role == "creative" and member_id
+                else ""
+            )
             identity_block = f"""
             <div style="background: #FCFAFF; border: 1px solid #EEEAF5; border-radius: 10px; padding: 14px 18px; margin: 18px 0;">
-                <p style="margin: 0 0 6px; font-size: 13px; color: #777386; font-weight: 600;">Your Official Ze: Creatives Identity</p>
+                <p style="margin: 0 0 6px; font-size: 13px; color: #777386; font-weight: 600;">Your Official Zë | Creatives Studio Identity</p>
                 {f'<p style="margin: 4px 0; font-size: 14px;"><strong>Username:</strong> @{username}</p>' if username else ''}
                 {f'<p style="margin: 4px 0; font-size: 14px;"><strong>Unique Member ID:</strong> <code style="color: #7957F5; font-weight: 700;">{member_id}</code></p>' if member_id else ''}
+                {qr_pass_link}
             </div>
             """
         subject = "You're invited to Ze: Creatives — Activate Your Workspace"

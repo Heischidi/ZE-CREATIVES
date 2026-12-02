@@ -35,6 +35,7 @@ import {
   Award,
   Layers,
   X,
+  QrCode,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -46,6 +47,7 @@ import {
   adminApi,
   creativeApplicationApi,
   clientApplicationApi,
+  publicApi,
 } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -130,6 +132,8 @@ interface CreativeRosterItem {
   email: string;
   username?: string | null;
   member_id?: string | null;
+  verification_url?: string | null;
+  qr_svg_url?: string | null;
   phone?: string | null;
   status: string;
   created_at: string;
@@ -2825,6 +2829,40 @@ export default function AdminDashboardPage() {
                   <p className="text-[#777386] bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
                     {selectedCreativeProfile.bio}
                   </p>
+                </div>
+              )}
+
+              {selectedCreativeProfile.member_id && (
+                <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex flex-col sm:flex-row items-center gap-4">
+                  <div className="p-2 rounded-xl bg-white border border-[#EEEAF5] shrink-0">
+                    <img
+                      src={publicApi.getCreativeQrUrl(selectedCreativeProfile.member_id)}
+                      alt={`QR Code for ${selectedCreativeProfile.member_id}`}
+                      className="w-24 h-24 object-contain"
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 text-center sm:text-left">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#7957F5] mb-1">
+                      <QrCode className="w-3.5 h-3.5" />
+                      Verified Creative QR Credential
+                    </div>
+                    <p className="text-xs font-mono font-bold text-[#171526]">
+                      {selectedCreativeProfile.member_id}
+                      {selectedCreativeProfile.username ? ` (@${selectedCreativeProfile.username})` : ""}
+                    </p>
+                    <p className="text-[11px] text-[#777386] mt-0.5">
+                      Permanent scannable pass reflecting real-time approval status.
+                    </p>
+                    <div className="mt-2">
+                      <Link
+                        href={`/verify/${selectedCreativeProfile.member_id}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7957F5] hover:underline"
+                      >
+                        Open Live QR Verification Page <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
                 </div>
               )}
 

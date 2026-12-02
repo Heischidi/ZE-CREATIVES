@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Sparkles, Globe, Mail, Share2, Compass, ArrowRight } from "lucide-react";
+import { Globe, Mail, Share2, Compass } from "lucide-react";
+import { ZeLogo } from "@/components/ui/ZeLogo";
 
 const footerLinks = {
   "For Creatives": [
@@ -33,11 +34,8 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 mb-12">
           {/* Brand & Socials */}
           <div className="md:col-span-3">
-            <Link href="/" className="flex items-center gap-2 mb-2">
-              <span className="text-xl font-bold tracking-tight text-[#171526]">
-                ZE:creatives
-              </span>
-              <Sparkles className="w-4 h-4 text-[#7957F5]" />
+            <Link href="/" className="inline-flex items-center mb-3">
+              <ZeLogo size="sm" />
             </Link>
             <p className="text-xs text-[#777386] mb-5">
               The creative job marketplace

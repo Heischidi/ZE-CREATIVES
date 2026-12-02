@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
+import { ZeLogo } from "@/components/ui/ZeLogo";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -47,13 +48,8 @@ export default function SignInPage() {
   return (
     <div className="min-h-screen flex flex-col justify-center items-center bg-[#FCFAFF] px-4 py-12">
       {/* Brand Logo */}
-      <Link href="/" className="flex items-center gap-2 mb-8 group">
-        <div className="w-10 h-10 bg-gradient-brand rounded-xl flex items-center justify-center shadow-md">
-          <Sparkles className="w-5 h-5 text-white" />
-        </div>
-        <span className="text-2xl font-extrabold text-[#171526]">
-          Ze<span className="text-[#7957F5]">:</span> Creatives
-        </span>
+      <Link href="/" className="inline-flex items-center mb-8 group">
+        <ZeLogo size="lg" />
       </Link>
 
       {/* Main Card */}

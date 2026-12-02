@@ -401,6 +401,8 @@ async def admin_list_creatives(db: DBSession, admin: AdminUser):
             "email": u.email,
             "username": u.username,
             "member_id": u.member_id,
+            "verification_url": f"https://ze-creatives.vercel.app/verify/{u.member_id or (str(p.id) if p else str(u.id))}",
+            "qr_svg_url": f"/api/v1/public/creatives/{u.member_id or (str(p.id) if p else str(u.id))}/qr.svg",
             "phone": u.phone,
             "status": u.status.value,
             "is_email_verified": u.is_email_verified,

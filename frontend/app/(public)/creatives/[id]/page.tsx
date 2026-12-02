@@ -20,6 +20,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import { useAuthStore } from "@/store/auth";
 import { publicApi, messagingApi } from "@/lib/api";
 
@@ -486,6 +487,18 @@ export default function CreativeProfileDetailPage() {
 
             {/* Right Sidebar */}
             <div className="space-y-8">
+              {creative.member_id && (
+                <CreativeQrCard
+                  memberId={creative.member_id}
+                  username={creative.username}
+                  fullName={creative.name}
+                  headline={creative.headline}
+                  avatarUrl={creative.avatar}
+                  profileId={creative.id}
+                  compact
+                />
+              )}
+
               {/* Skills */}
               <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
                 <h3 className="text-sm font-bold text-[#171526] mb-4">Core Skills & Mastery</h3>

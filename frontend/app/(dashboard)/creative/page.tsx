@@ -37,12 +37,14 @@ import {
   ChevronDown,
   ChevronUp,
   Star,
+  QrCode,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import {
   creativeProfileApi,
   jobApplicationsApi,
@@ -279,6 +281,7 @@ export default function CreativeDashboardPage() {
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
 
   // ─── Portfolio Modal States ─────────────────────────────────────────────────
+  const [showQrModal, setShowQrModal] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projTitle, setProjTitle] = useState("");
@@ -1065,6 +1068,17 @@ export default function CreativeDashboardPage() {
                 <option value="open_to_offers">🟡 Open to Offers</option>
                 <option value="not_available">🔴 Booked / Unavailable</option>
               </select>
+
+              {(profile?.user?.member_id || user?.member_id) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowQrModal(true)}
+                  className="rounded-full py-2.5 border-[#7957F5]/30 text-[#7957F5] hover:bg-[#E9DFFF]/40"
+                >
+                  <QrCode className="w-3.5 h-3.5 mr-1.5" /> My QR Pass
+                </Button>
+              )}
 
               {profile?.id && (
                 <Link href={`/creatives/${profile.id}`}>
@@ -2174,8 +2188,19 @@ export default function CreativeDashboardPage() {
                     </form>
                   </div>
 
-                  {/* Right Column: Work Experience & Education CV Builder */}
+                  {/* Right Column: QR Pass, Work Experience & Education CV Builder */}
                   <div className="lg:col-span-5 space-y-6">
+                    {(profile?.user?.member_id || user?.member_id) && (
+                      <CreativeQrCard
+                        memberId={(profile?.user?.member_id || user?.member_id) as string}
+                        username={profile?.user?.username || user?.username}
+                        fullName={fullName}
+                        headline={profile?.professional_headline}
+                        avatarUrl={profile?.user?.avatar_url || user?.avatar_url}
+                        profileId={profile?.id}
+                      />
+                    )}
+
                     {/* Work Experience */}
                     <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm p-6 space-y-4">
                       <div className="flex items-center gap-2">
@@ -2622,6 +2647,36 @@ export default function CreativeDashboardPage() {
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ─── Verified Creative QR Pass Modal ───────────────────────────────── */}
+        {showQrModal && (profile?.user?.member_id || user?.member_id) && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+            onClick={() => setShowQrModal(false)}
+          >
+            <div
+              className="relative max-w-md w-full my-8"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="absolute -top-3 -right-3 z-10 p-2 rounded-full bg-white border border-[#EEEAF5] shadow-md text-[#171526] hover:bg-[#FCFAFF]"
+                aria-label="Close QR Pass"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <CreativeQrCard
+                memberId={(profile?.user?.member_id || user?.member_id) as string}
+                username={profile?.user?.username || user?.username}
+                fullName={fullName}
+                headline={profile?.professional_headline}
+                avatarUrl={profile?.user?.avatar_url || user?.avatar_url}
+                profileId={profile?.id}
+              />
             </div>
           </div>
         )}

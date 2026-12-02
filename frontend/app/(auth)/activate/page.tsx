@@ -7,6 +7,7 @@ import { Sparkles, Lock, CheckCircle2, ShieldCheck, Eye, EyeOff } from "lucide-r
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authApi } from "@/lib/api";
+import { ZeLogo } from "@/components/ui/ZeLogo";
 
 function ActivateAccountContent() {
   const router = useRouter();
@@ -51,13 +52,8 @@ function ActivateAccountContent() {
 
   return (
     <div className="min-h-screen flex flex-col justify-center items-center bg-[#FCFAFF] px-4 py-12">
-      <Link href="/" className="flex items-center gap-2 mb-8 group">
-        <div className="w-10 h-10 bg-gradient-brand rounded-xl flex items-center justify-center shadow-md">
-          <Sparkles className="w-5 h-5 text-white" />
-        </div>
-        <span className="text-2xl font-extrabold text-[#171526]">
-          Ze<span className="text-[#7957F5]">:</span> Creatives
-        </span>
+      <Link href="/" className="inline-flex items-center mb-8 group">
+        <ZeLogo size="lg" />
       </Link>
 
       <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-[#EEEAF5] shadow-xl">

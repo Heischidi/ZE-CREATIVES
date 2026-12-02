@@ -70,9 +70,12 @@ class EducationCreate(BaseModel):
 
 
 def _format_profile(profile: CreativeProfile, detailed: bool = True):
+    member_ref = (profile.user.member_id if profile.user else None) or str(profile.id)
     data = {
         "id": str(profile.id),
         "user_id": str(profile.user_id),
+        "verification_url": f"https://ze-creatives.vercel.app/verify/{member_ref}",
+        "qr_svg_url": f"/api/v1/public/creatives/{member_ref}/qr.svg",
         "professional_headline": profile.professional_headline,
         "bio": profile.bio,
         "location": profile.location,

@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, Sparkles, ChevronDown, ShieldCheck, Briefcase, Palette, LogOut } from "lucide-react";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import { clsx } from "clsx";
+import { ZeLogo } from "@/components/ui/ZeLogo";
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -61,10 +62,7 @@ export function Navbar() {
         <div className="flex items-center justify-between h-20">
           {/* Logo */}
           <Link href={isAdmin ? "/admin" : "/"} className="flex items-center gap-2 group">
-            <span className="text-2xl font-bold tracking-tight text-[#171526]">
-              ZE:creatives
-            </span>
-            <Sparkles className="w-4 h-4 text-[#7957F5]" />
+            <ZeLogo size="sm" />
             {isAdmin && (
               <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7957F5]/10 text-[#7957F5] border border-[#7957F5]/20">
                 Governance

@@ -10,6 +10,7 @@ const RAW_API_URL = (process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_URL)
   .replace(/\/+$/, "")
   .replace(/\/api\/v1$/, "");
 const API_URL = RAW_API_URL || DEFAULT_API_URL;
+export { API_URL };
 
 export const api = axios.create({
   baseURL: `${API_URL}/api/v1`,
@@ -131,6 +132,10 @@ export const publicApi = {
     api.get("/public/announcements", { params: role ? { role } : undefined }),
   checkUsername: (username: string) =>
     api.get("/public/check-username", { params: { username } }),
+  verifyCreative: (id: string) =>
+    api.get(`/public/verify/${encodeURIComponent(id)}`),
+  getCreativeQrUrl: (id: string) =>
+    `${API_URL}/api/v1/public/creatives/${encodeURIComponent(id)}/qr.svg`,
 };
 
 // ─── Creative Applications ────────────────────────────────────────────────────
