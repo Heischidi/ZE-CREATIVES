@@ -6,12 +6,14 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, Sparkles, ChevronDown, ShieldCheck, Briefcase, Palette, LogOut } from "lucide-react";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
+import { useOnboardingStore } from "@/store/onboarding";
 import { clsx } from "clsx";
 import { ZeLogo } from "@/components/ui/ZeLogo";
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { isAuthenticated, user, logout } = useAuthStore();
+  const { openWizard } = useOnboardingStore();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const pathname = usePathname();
 
@@ -192,12 +194,13 @@ export function Navbar() {
                 >
                   Sign In
                 </Link>
-                <Link
-                  href="/apply/client"
+                <button
+                  type="button"
+                  onClick={() => openWizard()}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-sm font-medium hover:bg-black transition-all shadow-sm"
                 >
-                  Post a Job ➔
-                </Link>
+                  Sign Up / Register ➔
+                </button>
               </>
             )}
           </div>
@@ -263,13 +266,16 @@ export function Navbar() {
                     >
                       Sign In
                     </Link>
-                    <Link
-                      href="/apply/client"
+                    <button
+                      type="button"
                       className="px-3 py-2 text-sm font-semibold text-white bg-[#7957F5] rounded-xl text-center"
-                      onClick={() => setMobileOpen(false)}
+                      onClick={() => {
+                        setMobileOpen(false);
+                        openWizard();
+                      }}
                     >
-                      Hire Talent
-                    </Link>
+                      Sign Up / Register
+                    </button>
                   </>
                 )}
               </div>

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Briefcase, Building2, X, Clock, ArrowRight } from "lucide-react";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
+import { useOnboardingStore } from "@/store/onboarding";
 import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -36,6 +37,7 @@ export function GoogleAuthButton({
 }: GoogleAuthButtonProps) {
   const router = useRouter();
   const { loginWithGoogle } = useAuthStore();
+  const { openWizard } = useOnboardingStore();
 
   const [clientId, setClientId] = useState<string>(
     process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""
@@ -140,8 +142,8 @@ export function GoogleAuthButton({
           return;
         }
 
-        // Open role picker modal on /sign-in so they are directed to the vetting application page
-        setPendingUserInfo(googleInfo);
+        // Open the guided onboarding flowchart modal pre-filled with Google info
+        openWizard({ googlePrefill: googleInfo });
         setIsLoading(false);
         return;
       }

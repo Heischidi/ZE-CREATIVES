@@ -28,6 +28,7 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { publicApi } from "@/lib/api";
+import { useOnboardingStore } from "@/store/onboarding";
 
 const disciplinePills = [
   { name: "Design", icon: Palette, slug: "design" },
@@ -42,6 +43,7 @@ const disciplinePills = [
 
 export default function HomePage() {
   const router = useRouter();
+  const { openWizard } = useOnboardingStore();
   const [searchQuery, setSearchQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [location, setLocation] = useState("");
@@ -196,7 +198,7 @@ export default function HomePage() {
               </form>
 
               {/* Discipline Pills */}
-              <div className="flex flex-wrap items-center gap-2 mb-8">
+              <div className="flex flex-wrap items-center gap-2 mb-6">
                 {disciplinePills.map((pill) => {
                   const Icon = pill.icon;
                   return (
@@ -210,6 +212,23 @@ export default function HomePage() {
                     </Link>
                   );
                 })}
+              </div>
+
+              {/* Guided Registration CTA Row */}
+              <div className="flex flex-wrap items-center gap-3 mb-7">
+                <button
+                  type="button"
+                  onClick={() => openWizard()}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#7957F5] text-white text-sm font-semibold hover:bg-[#6844E2] transition-all shadow-sm"
+                >
+                  Sign Up / Register ➔
+                </button>
+                <Link
+                  href="/sign-in"
+                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-white border border-[#EEEAF5] text-sm font-semibold text-[#171526] hover:border-[#7957F5] hover:text-[#7957F5] transition-all"
+                >
+                  Sign In
+                </Link>
               </div>
 
               {/* Verified Network Trust Line */}
@@ -497,12 +516,13 @@ export default function HomePage() {
                 Sign up or apply as a Creative to showcase your verified portfolio on the ZE:creatives roster.
               </p>
               <div className="mt-5">
-                <Link
-                  href="/apply/creative"
+                <button
+                  type="button"
+                  onClick={() => openWizard()}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#7957F5] text-white text-xs font-semibold hover:bg-[#6844e3] transition-all"
                 >
-                  Apply as a Creative ➔
-                </Link>
+                  Sign Up / Register ➔
+                </button>
               </div>
             </div>
           )}
@@ -610,12 +630,13 @@ export default function HomePage() {
             <p className="text-sm text-[#777386] max-w-2xl mb-3">
               Get started in just a few clicks and be part of a growing community of creative talent and forward-thinking brands.
             </p>
-            <Link
-              href="/apply/creative"
+            <button
+              type="button"
+              onClick={() => openWizard()}
               className="text-xs font-semibold text-[#7957F5] hover:text-[#6844e3] flex items-center gap-1 transition-colors"
             >
-              Learn more ➔
-            </Link>
+              Get Started / Register ➔
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 relative">

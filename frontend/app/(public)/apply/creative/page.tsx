@@ -18,6 +18,11 @@ import { Input } from "@/components/ui/Input";
 import { creativeApplicationsApi, publicApi } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageUpload";
 import { GoogleAuthButton, GoogleProfileInfo } from "@/components/auth/GoogleAuthButton";
+import {
+  REGISTRATION_ONBOARDING_STORAGE_KEY,
+  CreativeOnboardingPayload,
+  useOnboardingStore,
+} from "@/store/onboarding";
 
 interface FormerProjectDraft {
   title: string;
@@ -28,7 +33,9 @@ interface FormerProjectDraft {
 }
 
 export default function CreativeApplicationPage() {
+  const { openWizard } = useOnboardingStore();
   const [googleVerified, setGoogleVerified] = useState(false);
+  const [onboardingPath, setOnboardingPath] = useState<CreativeOnboardingPayload | null>(null);
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -103,6 +110,34 @@ export default function CreativeApplicationPage() {
         setGoogleVerified(true);
       } catch {
         // Ignore malformed storage
+      }
+    }
+
+    const rawOnboarding = sessionStorage.getItem(REGISTRATION_ONBOARDING_STORAGE_KEY);
+    if (rawOnboarding) {
+      try {
+        const parsed = JSON.parse(rawOnboarding) as CreativeOnboardingPayload;
+        if (parsed?.role === "creative") {
+          setOnboardingPath(parsed);
+          setFormData((prev) => ({
+            ...prev,
+            categories: parsed.categories?.length ? parsed.categories : prev.categories,
+            yearsExperience:
+              typeof parsed.yearsExperience === "number"
+                ? parsed.yearsExperience
+                : prev.yearsExperience,
+            headline:
+              prev.headline ||
+              (parsed.stage === "intern"
+                ? `${parsed.categories?.[0] || "Creative"} Intern (Zë Intern Path)`
+                : `${parsed.categories?.[0] || "Creative"} Specialist`),
+            additionalNotes:
+              prev.additionalNotes ||
+              `Onboarding Path: ${parsed.pathLabel} | Experience: ${parsed.experienceLabel} | Goal: ${parsed.goal} | Portfolio Status: ${parsed.portfolioReadiness}`,
+          }));
+        }
+      } catch {
+        // Ignore malformed onboarding storage
       }
     }
   }, []);
@@ -249,6 +284,7 @@ export default function CreativeApplicationPage() {
       });
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("ze_google_onboarding");
+        sessionStorage.removeItem(REGISTRATION_ONBOARDING_STORAGE_KEY);
       }
       setIsSubmitted(true);
     } catch (err: any) {
@@ -306,6 +342,35 @@ export default function CreativeApplicationPage() {
             </div>
           ) : (
             <div className="p-8 sm:p-10 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+              {/* Guided Onboarding Path Banner */}
+              {onboardingPath && (
+                <div className="mb-6 p-4 rounded-2xl bg-[#FCFAFF] border border-[#7957F5]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#7957F5] text-white text-[10px] font-bold">
+                        {onboardingPath.pathLabel}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#777386]">
+                        {onboardingPath.experienceLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#171526] font-semibold">
+                      Fields: {onboardingPath.categories.join(", ")}
+                    </p>
+                    <p className="text-[11px] text-[#777386] mt-0.5">
+                      Goal: {onboardingPath.goal}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openWizard()}
+                    className="self-start sm:self-center px-3.5 py-1.5 rounded-full border border-[#EEEAF5] bg-white text-xs font-bold text-[#7957F5] hover:border-[#7957F5] transition-colors shrink-0"
+                  >
+                    Retake Quiz
+                  </button>
+                </div>
+              )}
+
               {/* Google Pre-fill Banner or Button */}
               {googleVerified ? (
                 <div className="mb-8 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">

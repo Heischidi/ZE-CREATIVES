@@ -7,12 +7,14 @@ import { Sparkles, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
+import { useOnboardingStore } from "@/store/onboarding";
 import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 import { ZeLogo } from "@/components/ui/ZeLogo";
 
 export default function SignInPage() {
   const router = useRouter();
   const { login } = useAuthStore();
+  const { openWizard } = useOnboardingStore();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -135,7 +137,16 @@ export default function SignInPage() {
         </form>
 
         {/* Sign up / Apply links */}
-        <div className="mt-8 pt-6 border-t border-[#EEEAF5] text-center space-y-2">
+        <div className="mt-8 pt-6 border-t border-[#EEEAF5] text-center space-y-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => openWizard()}
+            className="w-full rounded-full"
+          >
+            Sign Up / Register →
+          </Button>
           <p className="text-xs text-[#777386]">
             New to Ze: Creatives?{" "}
             <Link href="/apply/creative" className="font-semibold text-[#7957F5] hover:underline">
