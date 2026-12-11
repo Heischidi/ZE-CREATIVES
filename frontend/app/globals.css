@@ -1,10 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --font-inter: 'Inter', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-display: var(--font-serif-brand), 'Playfair Display', Georgia, serif;
   --ze-navy: #171526;
   --ze-lavender: #F4F0FF;
   --ze-offwhite: #FCFAFF;
@@ -43,18 +43,23 @@
   }
 
   ::selection {
-    background: #E9DFFF;
-    color: #7957F5;
+    background: #EAE1FF;
+    color: #7952F5;
   }
 
   :focus-visible {
-    outline: 2px solid #7957F5;
+    outline: 2px solid #7952F5;
     outline-offset: 2px;
     border-radius: 4px;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    @apply text-brand-text font-semibold;
+  h1, h2, h3 {
+    @apply text-brand-text font-display font-bold;
+    letter-spacing: -0.02em;
+  }
+
+  h4, h5, h6 {
+    @apply text-brand-text font-sans font-bold;
     letter-spacing: -0.01em;
   }
 

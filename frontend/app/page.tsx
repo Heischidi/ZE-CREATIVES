@@ -173,7 +173,7 @@ export default function HomePage() {
 
               <h1 className="text-4xl sm:text-5xl xl:text-[62px] font-extrabold text-[#171526] tracking-tight leading-[1.06] mb-6">
                 Where Exceptional Creatives Meet Extraordinary{" "}
-                <span className="gradient-text-violet">Opportunities.</span>
+                <span className="gradient-text-violet italic">Opportunities.</span>
               </h1>
 
               <p className="text-base sm:text-lg text-[#77738D] leading-relaxed max-w-xl mb-8">
@@ -616,7 +616,7 @@ export default function HomePage() {
                 </Badge>
                 <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#171526] tracking-tight leading-tight">
                   Ready to step into your next{" "}
-                  <span className="gradient-text-violet">extraordinary</span>{" "}
+                  <span className="gradient-text-violet italic">extraordinary</span>{" "}
                   chapter?
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-[#77738D] leading-relaxed">
