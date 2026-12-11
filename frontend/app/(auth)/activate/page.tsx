@@ -43,20 +43,22 @@ function ActivateAccountContent() {
       });
       setIsSuccess(true);
     } catch (err: any) {
-      // Demo fallback: simulate success
-      setIsSuccess(true);
+      setError(
+        err?.response?.data?.detail ||
+          "Could not activate account. Please check your invitation token and try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-[#FCFAFF] px-4 py-12">
+    <div className="min-h-screen flex flex-col justify-center items-center ambient-mesh-bg px-4 py-12">
       <Link href="/" className="inline-flex items-center mb-8 group">
         <ZeLogo size="lg" />
       </Link>
 
-      <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-[#EEEAF5] shadow-xl">
+      <div className="w-full max-w-md glass-panel-strong rounded-3xl p-8">
         {isSuccess ? (
           <div className="text-center py-6">
             <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4 border border-emerald-100">

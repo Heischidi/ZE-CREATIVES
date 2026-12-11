@@ -23,13 +23,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
+          <label htmlFor={inputId} className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-1.5">
             {label}
           </label>
         )}
         <div className="relative flex items-center">
           {leftIcon && (
-            <div className="absolute left-3.5 flex items-center pointer-events-none text-[#777386]">
+            <div className="absolute left-3.5 flex items-center pointer-events-none text-[#77738D]">
               {leftIcon}
             </div>
           )}
@@ -37,8 +37,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             id={inputId}
             ref={ref}
             className={cn(
-              "w-full rounded-2xl bg-white border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] placeholder-[#777386]/60 transition-all duration-200 outline-none",
-              "focus:border-[#7957F5] focus:ring-4 focus:ring-[#7957F5]/10",
+              "w-full rounded-2xl bg-white/75 backdrop-blur-md border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] placeholder-[#77738D]/65 transition-all duration-200 outline-none",
+              "focus:bg-white focus:border-[#7952F5] focus:ring-4 focus:ring-[#7952F5]/10",
               leftIcon && "pl-10",
               rightIcon && "pr-10",
               error && "border-red-500 focus:border-red-500 focus:ring-red-500/10",
@@ -47,13 +47,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute right-3.5 flex items-center text-[#777386]">
+            <div className="absolute right-3.5 flex items-center text-[#77738D]">
               {rightIcon}
             </div>
           )}
         </div>
         {error && <p className="mt-1.5 text-xs text-red-500 font-medium">{error}</p>}
-        {helperText && !error && <p className="mt-1.5 text-xs text-[#777386]">{helperText}</p>}
+        {helperText && !error && <p className="mt-1.5 text-xs text-[#77738D]">{helperText}</p>}
       </div>
     );
   }

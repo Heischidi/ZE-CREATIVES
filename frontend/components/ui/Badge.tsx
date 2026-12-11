@@ -7,7 +7,7 @@ function cn(...inputs: any[]) {
 }
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: "primary" | "secondary" | "subtle" | "success" | "warning" | "danger" | "neutral";
+  variant?: "primary" | "secondary" | "subtle" | "success" | "warning" | "danger" | "neutral" | "glass";
   size?: "sm" | "md";
 }
 
@@ -18,21 +18,22 @@ export const Badge: React.FC<BadgeProps> = ({
   children,
   ...props
 }) => {
-  const base = "inline-flex items-center font-medium rounded-full transition-colors";
+  const base = "inline-flex items-center font-semibold rounded-full transition-colors";
 
   const variants = {
-    primary: "bg-[#7957F5] text-white",
-    secondary: "bg-[#E9DFFF] text-[#7957F5]",
-    subtle: "bg-[#F8E7F0] text-[#8C3A69]",
-    success: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    warning: "bg-amber-50 text-amber-700 border border-amber-200",
-    danger: "bg-rose-50 text-rose-700 border border-rose-200",
-    neutral: "bg-zinc-100 text-zinc-700 border border-zinc-200",
+    primary: "bg-[#7952F5] text-white",
+    secondary: "bg-[#EAE1FF] text-[#7952F5]",
+    subtle: "bg-[#F4F0FF] text-[#7952F5] border border-[#EAE1FF]",
+    success: "bg-emerald-50/90 text-emerald-700 border border-emerald-200",
+    warning: "bg-amber-50/90 text-amber-700 border border-amber-200",
+    danger: "bg-rose-50/90 text-rose-700 border border-rose-200",
+    neutral: "bg-[#F4F0FF] text-[#77738D] border border-[#EAE1FF]",
+    glass: "bg-white/70 backdrop-blur-md border border-white/80 text-[#171526] shadow-sm",
   };
 
   const sizes = {
-    sm: "text-xs px-2.5 py-0.5",
-    md: "text-xs px-3 py-1 font-medium",
+    sm: "text-[11px] px-2.5 py-0.5",
+    md: "text-xs px-3 py-1",
   };
 
   return (

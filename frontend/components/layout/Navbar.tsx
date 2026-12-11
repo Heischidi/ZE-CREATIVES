@@ -1,10 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { usePathname } from "next/navigation";
+import React, { useState, useRef, useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Menu, X, Sparkles, ChevronDown, ShieldCheck, Briefcase, Palette, LogOut } from "lucide-react";
+import {
+  Menu,
+  X,
+  Search,
+  ChevronDown,
+  ShieldCheck,
+  Briefcase,
+  Palette,
+  LogOut,
+  ArrowRight,
+} from "lucide-react";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import { useOnboardingStore } from "@/store/onboarding";
 import { clsx } from "clsx";
@@ -12,40 +22,52 @@ import { ZeLogo } from "@/components/ui/ZeLogo";
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<"jobs" | "creatives">("jobs");
   const { isAuthenticated, user, logout } = useAuthStore();
   const { openWizard } = useOnboardingStore();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const isAdmin = isAuthenticated && (user?.role === "admin" || user?.role === "super_admin");
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 60);
+    }
+  }, [searchOpen]);
+
+  const isAdmin =
+    isAuthenticated &&
+    (user?.role === "admin" || user?.role === "super_admin");
   const isClient = isAuthenticated && user?.role === "client";
   const isCreative = isAuthenticated && user?.role === "creative";
 
-  // Strictly role-scoped navigation: Admins never see Client Workspace or Creative Studio,
-  // Clients never see Creative Studio, and Creatives never see Client Workspace.
+  // Strictly role-scoped navigation when authenticated; editorial links for visitors
   const navLinks = isAdmin
     ? [
         { label: "Admin Command Center", href: "/admin" },
-        { label: "Browse Creatives", href: "/creatives" },
-        { label: "Browse Jobs", href: "/jobs" },
+        { label: "Creatives", href: "/creatives" },
+        { label: "Opportunities", href: "/jobs" },
       ]
     : isClient
     ? [
         { label: "Client Workspace", href: "/client" },
-        { label: "Find Creatives", href: "/creatives" },
-        { label: "Explore Jobs", href: "/jobs" },
+        { label: "Creatives", href: "/creatives" },
+        { label: "Opportunities", href: "/jobs" },
       ]
     : isCreative
     ? [
         { label: "Creative Studio", href: "/creative" },
-        { label: "Explore Jobs", href: "/jobs" },
-        { label: "Creative Directory", href: "/creatives" },
+        { label: "Opportunities", href: "/jobs" },
+        { label: "Creatives", href: "/creatives" },
       ]
     : [
-        { label: "Explore Jobs", href: "/jobs" },
-        { label: "Find Creatives", href: "/creatives" },
-        { label: "Hire Talent", href: "/apply/client" },
-        { label: "Apply as Creative", href: "/apply/creative" },
+        { label: "Discover", href: "/" },
+        { label: "Opportunities", href: "/jobs" },
+        { label: "Creatives", href: "/creatives" },
+        { label: "For Clients", href: "/#for-clients" },
       ];
 
   const roleLabel = isAdmin
@@ -58,58 +80,110 @@ export function Navbar() {
     ? "Creative"
     : "";
 
+  const handleQuickSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = searchScope === "creatives" ? "/creatives" : "/jobs";
+    const qs = searchQuery.trim()
+      ? `?search=${encodeURIComponent(searchQuery.trim())}`
+      : "";
+    setSearchOpen(false);
+    setMobileOpen(false);
+    router.push(`${target}${qs}`);
+  };
+
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-[#FCFAFF]/85 backdrop-blur-md border-b border-[#EEEAF5]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
-          {/* Logo */}
-          <Link href={isAdmin ? "/admin" : "/"} className="flex items-center gap-2 group">
+    <header className="fixed top-0 left-0 right-0 z-50 px-3 sm:px-6 pt-3 pointer-events-none">
+      <div className="max-w-7xl mx-auto pointer-events-auto">
+        <nav className="glass-nav rounded-2xl sm:rounded-full px-4 sm:px-6 h-16 sm:h-[70px] flex items-center justify-between gap-4 relative">
+          {/* Left: Brand Lockup */}
+          <Link
+            href={isAdmin ? "/admin" : "/"}
+            className="flex items-center gap-2 shrink-0 group"
+          >
             <ZeLogo size="sm" />
             {isAdmin && (
-              <span className="ml-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#7957F5]/10 text-[#7957F5] border border-[#7957F5]/20">
+              <span className="hidden sm:inline-flex ml-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EAE1FF] text-[#7952F5] border border-[#7952F5]/20">
                 Governance
               </span>
             )}
           </Link>
 
-          {/* Desktop Nav */}
-          <div className="hidden md:flex items-center gap-8 text-[15px] font-medium text-[#777386]">
-            {navLinks.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className={clsx(
-                  "hover:text-[#171526] transition-colors",
-                  pathname === link.href && "text-[#7957F5] font-semibold"
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
+          {/* Centre Navigation */}
+          <div className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#77738D]">
+            {navLinks.map((link) => {
+              const isActive =
+                link.href === "/"
+                  ? pathname === "/"
+                  : !link.href.startsWith("/#") &&
+                    pathname.startsWith(link.href);
+              return (
+                <Link
+                  key={link.label}
+                  href={link.href}
+                  className={clsx(
+                    "relative py-1 transition-colors hover:text-[#171526]",
+                    isActive && "text-[#7952F5] font-semibold"
+                  )}
+                >
+                  {link.label}
+                  {isActive && (
+                    <span className="absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF]" />
+                  )}
+                </Link>
+              );
+            })}
           </div>
 
-          {/* Desktop Auth */}
-          <div className="hidden md:flex items-center gap-4">
+          {/* Right Controls */}
+          <div className="hidden md:flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {/* Search Popover Toggle */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen((prev) => !prev)}
+              aria-label="Search Zē Creatives"
+              className={clsx(
+                "w-9 h-9 rounded-full flex items-center justify-center border transition-all",
+                searchOpen
+                  ? "bg-[#EAE1FF] border-[#7952F5]/40 text-[#7952F5]"
+                  : "bg-white/70 border-[#EAE1FF] text-[#77738D] hover:text-[#171526] hover:border-[#7952F5]/40"
+              )}
+            >
+              {searchOpen ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <Search className="w-4 h-4" />
+              )}
+            </button>
+
             {isAuthenticated && user ? (
               <div className="relative">
                 <button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex items-center gap-2.5 px-3 py-1.5 rounded-full border border-[#EEEAF5] bg-white hover:border-[#7957F5]/40 transition-colors shadow-sm"
+                  className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full border border-white/80 bg-white/80 hover:border-[#7952F5]/40 transition-colors shadow-sm"
                 >
-                  <div className="w-8 h-8 rounded-full bg-[#E9DFFF] flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-full bg-[#EAE1FF] flex items-center justify-center overflow-hidden">
                     {user.avatar_url ? (
-                      <img src={user.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover" />
+                      <img
+                        src={user.avatar_url}
+                        alt=""
+                        className="w-8 h-8 rounded-full object-cover"
+                      />
                     ) : (
-                      <span className="text-xs font-bold text-[#7957F5]">
-                        {(user.first_name?.[0] || "U")}{(user.last_name?.[0] || "")}
+                      <span className="text-xs font-bold text-[#7952F5]">
+                        {user.first_name?.[0] || "U"}
+                        {user.last_name?.[0] || ""}
                       </span>
                     )}
                   </div>
-                  <div className="text-left pr-1">
-                    <p className="text-xs font-bold text-[#171526] leading-tight">{user.first_name} {user.last_name}</p>
-                    <p className="text-[10px] font-semibold text-[#7957F5] leading-tight">{roleLabel}</p>
+                  <div className="text-left">
+                    <p className="text-xs font-bold text-[#171526] leading-tight">
+                      {user.first_name} {user.last_name}
+                    </p>
+                    <p className="text-[10px] font-semibold text-[#7952F5] leading-tight">
+                      {roleLabel}
+                    </p>
                   </div>
-                  <ChevronDown className="w-4 h-4 text-[#777386]" />
+                  <ChevronDown className="w-3.5 h-3.5 text-[#77738D]" />
                 </button>
 
                 <AnimatePresence>
@@ -119,29 +193,31 @@ export function Navbar() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 8, scale: 0.96 }}
                       transition={{ duration: 0.15 }}
-                      className="absolute right-0 mt-2 w-60 rounded-2xl bg-white border border-[#EEEAF5] p-2 shadow-xl"
+                      className="glass-panel-strong absolute right-0 mt-2.5 w-64 rounded-2xl p-2 shadow-[0_20px_48px_rgba(100,75,160,0.16)]"
                     >
-                      <div className="px-3 py-2 border-b border-[#EEEAF5] mb-1">
+                      <div className="px-3 py-2 border-b border-[#EAE1FF] mb-1">
                         <p className="text-xs font-bold text-[#171526] truncate">
                           {user.first_name} {user.last_name}
                         </p>
                         {user.username && (
-                          <p className="text-[11px] font-semibold text-[#7957F5] truncate">
+                          <p className="text-[11px] font-semibold text-[#7952F5] truncate">
                             @{user.username}
                           </p>
                         )}
                         {user.member_id && (
-                          <p className="text-[10px] font-mono text-[#777386] mt-0.5">
+                          <p className="text-[10px] font-mono text-[#77738D] mt-0.5">
                             ID: {user.member_id}
                           </p>
                         )}
-                        <p className="text-[11px] text-[#777386] truncate">{user.email}</p>
+                        <p className="text-[11px] text-[#77738D] truncate">
+                          {user.email}
+                        </p>
                       </div>
 
                       {isAdmin && (
                         <Link
                           href="/admin"
-                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7957F5] hover:bg-[#E9DFFF]/40 rounded-xl transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7952F5] hover:bg-[#F4F0FF] rounded-xl transition-colors"
                           onClick={() => setUserMenuOpen(false)}
                         >
                           <ShieldCheck className="w-4 h-4" />
@@ -152,7 +228,7 @@ export function Navbar() {
                       {isClient && (
                         <Link
                           href="/client"
-                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7957F5] hover:bg-[#E9DFFF]/40 rounded-xl transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7952F5] hover:bg-[#F4F0FF] rounded-xl transition-colors"
                           onClick={() => setUserMenuOpen(false)}
                         >
                           <Briefcase className="w-4 h-4" />
@@ -163,7 +239,7 @@ export function Navbar() {
                       {isCreative && (
                         <Link
                           href="/creative"
-                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7957F5] hover:bg-[#E9DFFF]/40 rounded-xl transition-colors"
+                          className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-[#7952F5] hover:bg-[#F4F0FF] rounded-xl transition-colors"
                           onClick={() => setUserMenuOpen(false)}
                         >
                           <Palette className="w-4 h-4" />
@@ -171,7 +247,7 @@ export function Navbar() {
                         </Link>
                       )}
 
-                      <div className="my-1 border-t border-[#EEEAF5]" />
+                      <div className="my-1 border-t border-[#EAE1FF]" />
                       <button
                         onClick={() => {
                           logout();
@@ -190,99 +266,191 @@ export function Navbar() {
               <>
                 <Link
                   href="/sign-in"
-                  className="text-sm font-medium text-[#171526] hover:text-[#7957F5] transition-colors"
+                  className="px-3.5 py-2 text-sm font-semibold text-[#171526] hover:text-[#7952F5] transition-colors"
                 >
                   Sign In
                 </Link>
                 <button
                   type="button"
                   onClick={() => openWizard()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-sm font-medium hover:bg-black transition-all shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-sm font-semibold hover:bg-[#24203B] transition-all shadow-[0_8px_20px_rgba(23,21,38,0.18)]"
                 >
-                  Sign Up / Register ➔
+                  Join ZĒ <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
           </div>
 
           {/* Mobile Menu Toggle */}
-          <button
-            className="md:hidden p-2 text-[#777386] hover:text-[#7957F5] transition-colors"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            aria-label="Toggle menu"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+          <div className="flex md:hidden items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => !prev);
+                setMobileOpen(false);
+              }}
+              aria-label="Search"
+              className="p-2 rounded-full bg-white/75 border border-[#EAE1FF] text-[#77738D] hover:text-[#7952F5]"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            <button
+              className="p-2 rounded-full bg-white/75 border border-[#EAE1FF] text-[#171526] hover:text-[#7952F5] transition-colors"
+              onClick={() => {
+                setMobileOpen(!mobileOpen);
+                setSearchOpen(false);
+              }}
+              aria-label="Toggle menu"
+            >
+              {mobileOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
+            </button>
+          </div>
+        </nav>
 
-      {/* Mobile Menu */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="md:hidden border-t border-[#EEEAF5] bg-white"
-          >
-            <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col gap-2">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.label}
-                  href={link.href}
-                  className="px-3 py-2 text-sm text-[#171526] font-medium rounded-xl hover:bg-[#E9DFFF]/40 transition-colors"
-                  onClick={() => setMobileOpen(false)}
+        {/* Quick Search Dropdown Bar */}
+        <AnimatePresence>
+          {searchOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.16 }}
+              className="glass-panel-strong mt-2.5 rounded-2xl p-3 sm:p-4 max-w-2xl ml-auto"
+            >
+              <form
+                onSubmit={handleQuickSearch}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+              >
+                <div className="flex items-center gap-1 p-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSearchScope("jobs")}
+                    className={clsx(
+                      "px-3 py-1 rounded-full text-xs font-semibold transition-all",
+                      searchScope === "jobs"
+                        ? "bg-[#7952F5] text-white shadow-sm"
+                        : "text-[#77738D] hover:text-[#171526]"
+                    )}
+                  >
+                    Opportunities
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchScope("creatives")}
+                    className={clsx(
+                      "px-3 py-1 rounded-full text-xs font-semibold transition-all",
+                      searchScope === "creatives"
+                        ? "bg-[#7952F5] text-white shadow-sm"
+                        : "text-[#77738D] hover:text-[#171526]"
+                    )}
+                  >
+                    Creatives
+                  </button>
+                </div>
+
+                <div className="flex-1 relative">
+                  <Search className="w-4 h-4 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      searchScope === "jobs"
+                        ? "Search creative roles, skills, companies..."
+                        : "Search creatives by name, craft, or @handle..."
+                    }
+                    className="w-full pl-10 pr-4 py-2 rounded-full glass-input text-xs sm:text-sm"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-full bg-[#171526] text-white text-xs sm:text-sm font-semibold hover:bg-[#24203B] transition-colors shrink-0"
                 >
-                  {link.label}
-                </Link>
-              ))}
-              <div className="mt-2 pt-2 border-t border-[#EEEAF5] flex flex-col gap-2">
-                {isAuthenticated && user ? (
-                  <>
-                    <Link
-                      href={getDashboardRoute(user.role)}
-                      className="px-3 py-2 text-sm font-semibold text-[#7957F5] rounded-xl bg-[#E9DFFF]/40"
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      {isAdmin ? "Admin Command Center" : isClient ? "Client Workspace" : "Creative Studio"}
-                    </Link>
-                    <button
-                      onClick={() => {
-                        logout();
-                        setMobileOpen(false);
-                      }}
-                      className="px-3 py-2 text-sm font-semibold text-left text-red-600 rounded-xl hover:bg-red-50"
-                    >
-                      Sign Out
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      href="/sign-in"
-                      className="px-3 py-2 text-sm font-semibold text-[#171526] rounded-xl border border-[#EEEAF5] text-center"
-                      onClick={() => setMobileOpen(false)}
-                    >
-                      Sign In
-                    </Link>
-                    <button
-                      type="button"
-                      className="px-3 py-2 text-sm font-semibold text-white bg-[#7957F5] rounded-xl text-center"
-                      onClick={() => {
-                        setMobileOpen(false);
-                        openWizard();
-                      }}
-                    >
-                      Sign Up / Register
-                    </button>
-                  </>
-                )}
+                  Search
+                </button>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Mobile Slide-down Menu */}
+        <AnimatePresence>
+          {mobileOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+              className="lg:hidden glass-panel-strong mt-2.5 rounded-3xl p-4"
+            >
+              <div className="flex flex-col gap-1.5">
+                {navLinks.map((link) => (
+                  <Link
+                    key={link.label}
+                    href={link.href}
+                    className="px-3.5 py-2.5 text-sm text-[#171526] font-semibold rounded-2xl hover:bg-[#F4F0FF] hover:text-[#7952F5] transition-colors"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    {link.label}
+                  </Link>
+                ))}
+                <div className="mt-2 pt-3 border-t border-[#EAE1FF] flex flex-col gap-2">
+                  {isAuthenticated && user ? (
+                    <>
+                      <Link
+                        href={getDashboardRoute(user.role)}
+                        className="px-4 py-2.5 text-sm font-bold text-[#7952F5] rounded-2xl bg-[#F4F0FF] text-center"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        {isAdmin
+                          ? "Admin Command Center"
+                          : isClient
+                          ? "Client Workspace"
+                          : "Creative Studio"}
+                      </Link>
+                      <button
+                        onClick={() => {
+                          logout();
+                          setMobileOpen(false);
+                        }}
+                        className="px-4 py-2.5 text-sm font-semibold text-left text-red-600 rounded-2xl hover:bg-red-50"
+                      >
+                        Sign Out
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href="/sign-in"
+                        className="px-4 py-2.5 text-sm font-semibold text-[#171526] rounded-full border border-[#EAE1FF] bg-white/80 text-center"
+                        onClick={() => setMobileOpen(false)}
+                      >
+                        Sign In
+                      </Link>
+                      <button
+                        type="button"
+                        className="px-4 py-2.5 text-sm font-semibold text-white bg-[#171526] rounded-full text-center"
+                        onClick={() => {
+                          setMobileOpen(false);
+                          openWizard();
+                        }}
+                      >
+                        Join ZĒ ➔
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </nav>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </header>
   );
 }

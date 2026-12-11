@@ -38,12 +38,13 @@ import {
   ChevronUp,
   Star,
   QrCode,
+  LayoutDashboard,
 } from "lucide-react";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import {
   creativeProfileApi,
@@ -56,6 +57,7 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type CreativeTab =
+  | "overview"
   | "portfolio"
   | "jobs"
   | "applications"
@@ -266,7 +268,7 @@ export default function CreativeDashboardPage() {
   }, [mounted, isAuthenticated, user, router]);
 
   // ─── Studio Navigation & Global States ──────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<CreativeTab>("portfolio");
+  const [activeTab, setActiveTab] = useState<CreativeTab>("overview");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{
@@ -929,6 +931,49 @@ export default function CreativeDashboardPage() {
     .slice(0, 2)
     .toUpperCase();
 
+  const completionChecklist = [
+    {
+      label: "Professional headline",
+      done: Boolean((headline || profile?.professional_headline || "").trim()),
+      action: () => setActiveTab("profile"),
+    },
+    {
+      label: "Biography & creative pitch",
+      done: Boolean((bio || profile?.bio || "").trim()),
+      action: () => setActiveTab("profile"),
+    },
+    {
+      label: "Location & availability",
+      done: Boolean((location || profile?.location || "").trim()),
+      action: () => setActiveTab("profile"),
+    },
+    {
+      label: "Skills & tools",
+      done: Boolean(skillsInput.trim() || (profile?.skills && profile.skills.length > 0)),
+      action: () => setActiveTab("profile"),
+    },
+    {
+      label: "Published portfolio work",
+      done: projects.length > 0,
+      action: () => setActiveTab("portfolio"),
+    },
+    {
+      label: "Work history entry",
+      done: Boolean(profile?.work_experiences && profile.work_experiences.length > 0),
+      action: () => setActiveTab("profile"),
+    },
+  ];
+  const completionPercent = Math.round(
+    (completionChecklist.filter((c) => c.done).length / completionChecklist.length) * 100
+  );
+
+  const memberIdValue = (profile?.user?.member_id || user?.member_id || null) as
+    | string
+    | null;
+  const usernameValue = (profile?.user?.username || user?.username || null) as
+    | string
+    | null;
+
   const formatSalary = (
     min?: number | null,
     max?: number | null,
@@ -954,20 +999,107 @@ export default function CreativeDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
-      <Navbar />
+    <DashboardShell
+      title={fullName}
+      subtitle={`${profile?.professional_headline || "Multidisciplinary Creative Specialist"} • ${
+        profile?.location || "Global"
+      }${
+        profile?.years_experience ? ` • ${profile.years_experience}+ yrs exp` : ""
+      }${
+        profile?.hourly_rate_min
+          ? ` • $${profile.hourly_rate_min}–$${profile.hourly_rate_max || profile.hourly_rate_min}/hr`
+          : ""
+      }`}
+      roleLabel="Verified Creative"
+      avatarUrl={profile?.user?.avatar_url || user?.avatar_url}
+      initials={initials}
+      username={usernameValue}
+      memberId={memberIdValue}
+      activeTab={activeTab}
+      onTabChange={(id) => setActiveTab(id as CreativeTab)}
+      navItems={[
+        { id: "overview", label: "Overview", icon: LayoutDashboard },
+        { id: "portfolio", label: "Portfolio Management", icon: FolderKanban, badge: projects.length },
+        { id: "jobs", label: "Opportunities", icon: Sparkles, badge: marketplaceJobs.length },
+        { id: "applications", label: "Applications", icon: Briefcase, badge: myApplications.length },
+        { id: "messages", label: "Messages & Alerts", icon: MessageSquare, badge: unreadNotificationsCount },
+        { id: "profile", label: "Account & Profile", icon: Settings },
+      ]}
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={() => fetchStudioData(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-white/80 hover:bg-[#F4F0FF] text-xs font-bold text-[#171526] transition-colors"
+            title="Sync Creative Studio"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#7952F5] ${
+                refreshing ? "animate-spin" : ""
+              }`}
+            />
+            Sync
+          </button>
 
-      <main className="flex-1 pt-24 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* ─── Platform Broadcast Announcement Banner ─────────────────────── */}
+          <select
+            value={profile?.availability || "available"}
+            onChange={(e) => handleAvailabilityChange(e.target.value)}
+            className="px-3.5 py-2 rounded-full glass-input text-xs font-bold cursor-pointer"
+          >
+            <option value="available">Available Now</option>
+            <option value="open_to_offers">Open to Offers</option>
+            <option value="not_available">Booked / Unavailable</option>
+          </select>
+
+          {memberIdValue && (
+            <Button
+              size="sm"
+              variant="glass"
+              onClick={() => setShowQrModal(true)}
+            >
+              <QrCode className="w-3.5 h-3.5 text-[#7952F5]" /> My QR Pass
+            </Button>
+          )}
+
+          {profile?.id && (
+            <Link href={`/creatives/${profile.id}`}>
+              <Button size="sm" variant="outline">
+                <ExternalLink className="w-3.5 h-3.5" /> Showcase
+              </Button>
+            </Link>
+          )}
+
+          <Button size="sm" variant="primary" onClick={openCreateProjectModal}>
+            <Plus className="w-4 h-4" /> Add Work
+          </Button>
+        </>
+      }
+      sidebarFooter={
+        websiteUrl ? (
+          <a
+            href={websiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] hover:bg-[#EAE1FF] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              External Portfolio
+            </span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        ) : undefined
+      }
+      banner={
+        <>
           {announcements.length > 0 && (
-            <div className="mb-6 rounded-2xl bg-gradient-to-r from-[#171526] via-[#251E42] to-[#171526] text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="mb-5 rounded-3xl bg-gradient-to-r from-[#171526] via-[#261E47] to-[#171526] text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
               <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#7957F5]/30 border border-[#9B7CF7]/40 flex items-center justify-center shrink-0">
-                  <Megaphone className="w-4 h-4 text-[#E9DFFF]" />
+                <span className="w-8 h-8 rounded-xl bg-[#7952F5]/30 border border-[#9B55FF]/40 flex items-center justify-center shrink-0">
+                  <Megaphone className="w-4 h-4 text-[#EAE1FF]" />
                 </span>
                 <div>
-                  <p className="text-xs font-extrabold tracking-wide text-[#E9DFFF]">
+                  <p className="text-xs font-extrabold tracking-wide text-[#EAE1FF]">
                     {announcements[0].title}
                   </p>
                   <p className="text-xs text-white/80 mt-0.5">
@@ -975,21 +1107,20 @@ export default function CreativeDashboardPage() {
                   </p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-[#E9DFFF] self-start sm:self-center shrink-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-[#EAE1FF] self-start sm:self-center shrink-0">
                 Creative Notice
               </span>
             </div>
           )}
 
-          {/* ─── Action Feedback Toast ──────────────────────────────────────── */}
           {notice && (
             <div
-              className={`mb-6 p-4 rounded-2xl border flex items-center justify-between gap-4 text-xs font-semibold ${
+              className={`mb-5 p-4 rounded-2xl border flex items-center justify-between gap-4 text-xs font-semibold backdrop-blur-md ${
                 notice.type === "warning"
-                  ? "bg-amber-50 border-amber-200 text-amber-900"
+                  ? "bg-amber-50/90 border-amber-200 text-amber-900"
                   : notice.type === "info"
-                  ? "bg-[#E9DFFF]/50 border-[#7957F5]/30 text-[#171526]"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  ? "bg-[#EAE1FF]/80 border-[#7952F5]/30 text-[#171526]"
+                  : "bg-emerald-50/90 border-emerald-200 text-emerald-900"
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -1004,301 +1135,262 @@ export default function CreativeDashboardPage() {
               </button>
             </div>
           )}
+        </>
+      }
+    >
+      {loading ? (
+        <GlassCard className="p-16 text-center">
+          <RefreshCw className="w-7 h-7 text-[#7952F5] animate-spin mx-auto mb-3" />
+          <p className="text-sm font-bold text-[#171526]">
+            Loading Creative Studio...
+          </p>
+          <p className="text-xs text-[#77738D] mt-1">
+            Syncing your portfolio deliverables, job applications, and client messages.
+          </p>
+        </GlassCard>
+      ) : (
+        <>
+          {/* ═══════════════════════════════════════════════════════════════
+              TAB 0: OVERVIEW WORKSPACE
+             ═══════════════════════════════════════════════════════════════ */}
+          {activeTab === "overview" && (
+            <div className="space-y-6">
+              {/* Telemetry Grid */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("portfolio")}
+                  className="p-5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Portfolio Works
+                    </p>
+                    <FolderKanban className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#7952F5] mt-2">
+                    {projects.length}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-0.5">
+                    Published reels &amp; studies
+                  </p>
+                </GlassCard>
 
-          {/* ─── Live Creative Studio Header ────────────────────────────────── */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex items-start sm:items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#7957F5] to-[#9B7CF7] text-white flex items-center justify-center font-extrabold text-xl shadow-md shrink-0">
-                {initials}
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("applications")}
+                  className="p-5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Applications
+                    </p>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {myApplications.length}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-0.5">
+                    {shortlistedOrInterviewCount} shortlisted / offers
+                  </p>
+                </GlassCard>
+
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("messages")}
+                  className="p-5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Client Threads
+                    </p>
+                    <MessageSquare className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {conversations.length}
+                  </p>
+                  <p className="text-[11px] text-[#7952F5] font-semibold mt-0.5">
+                    {unreadNotificationsCount} unread alerts
+                  </p>
+                </GlassCard>
+
+                <GlassCard className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Profile Views
+                    </p>
+                    <Eye className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {profile?.profile_views || 0}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                    {profile?.is_public ? "Publicly Visible" : "Private"}
+                  </p>
+                </GlassCard>
               </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#171526]">
-                    {fullName}
-                  </h1>
-                  <ShieldCheck className="w-5 h-5 text-[#7957F5]" />
-                  <Badge variant="success" size="sm">
-                    Verified Creative
-                  </Badge>
-                  {(profile?.user?.username || user?.username) && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                      @{profile?.user?.username || user?.username}
-                    </span>
-                  )}
-                  {(profile?.user?.member_id || user?.member_id) && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[11px] font-mono font-bold">
-                      {profile?.user?.member_id || user?.member_id}
-                    </span>
-                  )}
+
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                {/* Profile Completion & Recent Applications */}
+                <div className="xl:col-span-7 space-y-6">
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between gap-4 mb-4">
+                      <div>
+                        <h3 className="text-sm font-extrabold text-[#171526]">
+                          Studio Profile Completion
+                        </h3>
+                        <p className="text-xs text-[#77738D] mt-0.5">
+                          Complete profiles attract more direct studio invites.
+                        </p>
+                      </div>
+                      <span className="text-xl font-extrabold gradient-text-violet">
+                        {completionPercent}%
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full rounded-full bg-[#F4F0FF] overflow-hidden mb-5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF] transition-all duration-500"
+                        style={{ width: `${completionPercent}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {completionChecklist.map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={item.action}
+                          className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white/75 border border-[#EAE1FF] hover:border-[#7952F5] text-left transition-colors"
+                        >
+                          <span className="text-xs font-semibold text-[#171526]">
+                            {item.label}
+                          </span>
+                          {item.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <span className="text-[10px] font-bold text-[#7952F5]">
+                              Complete ➔
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </GlassCard>
+
+                  {/* Recent Applications */}
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-extrabold text-[#171526]">
+                        Recent Opportunity Applications
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("applications")}
+                        className="text-xs font-bold text-[#7952F5] hover:underline"
+                      >
+                        View All ({myApplications.length})
+                      </button>
+                    </div>
+                    {myApplications.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {myApplications.slice(0, 4).map((app) => (
+                          <div
+                            key={app.id}
+                            className="p-3.5 rounded-2xl bg-white/75 border border-[#EAE1FF] flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#171526] truncate">
+                                {app.job_title}
+                              </p>
+                              <p className="text-[11px] text-[#77738D] truncate">
+                                {app.client_name || "Client Studio"} •{" "}
+                                {app.location || "Remote"}
+                              </p>
+                            </div>
+                            <Badge variant={stageBadgeVariant(app.status)} size="sm">
+                              {app.status.replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-6 rounded-2xl bg-[#F4F0FF]/60 border border-[#EAE1FF] text-center">
+                        <p className="text-xs text-[#77738D] mb-3">
+                          You haven&apos;t applied to any roles yet.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => setActiveTab("jobs")}
+                        >
+                          Browse {marketplaceJobs.length} Open Roles
+                        </Button>
+                      </div>
+                    )}
+                  </GlassCard>
                 </div>
-                <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
-                  {profile?.professional_headline ||
-                    "Multidisciplinary Creative Specialist"}
-                </p>
-                <p className="text-xs text-[#777386] mt-0.5">
-                  {profile?.location || "Global"} •{" "}
-                  {profile?.years_experience
-                    ? `${profile.years_experience}+ yrs experience`
-                    : "Vetted Member"}
-                  {profile?.hourly_rate_min
-                    ? ` • $${profile.hourly_rate_min}–$${
-                        profile.hourly_rate_max || profile.hourly_rate_min
-                      }/hr`
-                    : ""}
-                </p>
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => fetchStudioData(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-[#EEEAF5] bg-[#FCFAFF] hover:bg-[#E9DFFF]/30 text-xs font-bold text-[#171526] transition-colors"
-                title="Sync Creative Studio"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 text-[#7957F5] ${
-                    refreshing ? "animate-spin" : ""
-                  }`}
-                />
-                Sync
-              </button>
+                {/* Right Column: Live QR Verification Pass + Unread Alerts */}
+                <div className="xl:col-span-5 space-y-6">
+                  {memberIdValue && (
+                    <CreativeQrCard
+                      memberId={memberIdValue}
+                      username={usernameValue}
+                      fullName={fullName}
+                      headline={profile?.professional_headline}
+                      avatarUrl={profile?.user?.avatar_url || user?.avatar_url}
+                      profileId={profile?.id}
+                      compact
+                    />
+                  )}
 
-              <select
-                value={profile?.availability || "available"}
-                onChange={(e) => handleAvailabilityChange(e.target.value)}
-                className="px-4 py-2.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs font-bold text-[#171526] outline-none cursor-pointer"
-              >
-                <option value="available">🟢 Available Now</option>
-                <option value="open_to_offers">🟡 Open to Offers</option>
-                <option value="not_available">🔴 Booked / Unavailable</option>
-              </select>
-
-              {(profile?.user?.member_id || user?.member_id) && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setShowQrModal(true)}
-                  className="rounded-full py-2.5 border-[#7957F5]/30 text-[#7957F5] hover:bg-[#E9DFFF]/40"
-                >
-                  <QrCode className="w-3.5 h-3.5 mr-1.5" /> My QR Pass
-                </Button>
-              )}
-
-              {profile?.id && (
-                <Link href={`/creatives/${profile.id}`}>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="rounded-full py-2.5"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> Public
-                    Showcase Page
-                  </Button>
-                </Link>
-              )}
-
-              <Button
-                size="sm"
-                onClick={openCreateProjectModal}
-                className="rounded-full py-2.5 bg-[#7957F5] hover:bg-[#6844E2] shadow-md"
-              >
-                <Plus className="w-4 h-4 mr-1" /> Add Project / Reel
-              </Button>
-            </div>
-          </div>
-
-          {/* ─── External Portfolio Link Bar ────────────────────────────────── */}
-          {websiteUrl && (
-            <div className="mb-6 p-4 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs">
-                <Globe className="w-4 h-4 text-[#7957F5]" />
-                <span className="font-bold text-[#171526]">
-                  External Portfolio Domain:
-                </span>
-                <a
-                  href={websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#7957F5] hover:underline font-semibold"
-                >
-                  {websiteUrl} ↗
-                </a>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setActiveTab("profile")}
-                  className="text-xs font-semibold text-[#777386] hover:text-[#171526]"
-                >
-                  Edit Links
-                </button>
-                <a
-                  href={websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-bold text-[#7957F5] bg-[#E9DFFF] px-3.5 py-1.5 rounded-full inline-flex items-center gap-1 hover:bg-[#d9caff] transition-colors"
-                >
-                  Open Live Site ↗
-                </a>
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm font-extrabold text-[#171526] flex items-center gap-2">
+                        <Bell className="w-4 h-4 text-[#7952F5]" /> Studio
+                        Notifications
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("messages")}
+                        className="text-xs font-bold text-[#7952F5] hover:underline"
+                      >
+                        Open Inbox
+                      </button>
+                    </div>
+                    {notifications.length > 0 ? (
+                      <div className="space-y-2">
+                        {notifications.slice(0, 3).map((n) => (
+                          <div
+                            key={n.id}
+                            className={`p-3 rounded-2xl border text-xs ${
+                              n.is_read
+                                ? "bg-white/60 border-[#EAE1FF] text-[#77738D]"
+                                : "bg-[#F4F0FF]/80 border-[#7952F5]/30 text-[#171526]"
+                            }`}
+                          >
+                            <p className="font-bold">{n.title}</p>
+                            <p className="text-[11px] mt-0.5 line-clamp-2">
+                              {n.message}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#77738D]">
+                        No new alerts right now.
+                      </p>
+                    )}
+                  </GlassCard>
+                </div>
               </div>
             </div>
           )}
 
-          {/* ─── Studio Telemetry Grid ──────────────────────────────────────── */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
-            <div
-              onClick={() => setActiveTab("portfolio")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Portfolio Projects
-                </p>
-                <FolderKanban className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#7957F5] mt-1.5">
-                {projects.length}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                Live in public directory
-              </p>
-            </div>
-
-            <div
-              onClick={() => setActiveTab("applications")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Active Applications
-                </p>
-                <Briefcase className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {myApplications.length}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                Submitted to clients
-              </p>
-            </div>
-
-            <div
-              onClick={() => {
-                setAppStageFilter("shortlisted");
-                setActiveTab("applications");
-              }}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Shortlisted & Offers
-                </p>
-                <Award className="w-4 h-4 text-emerald-600" />
-              </div>
-              <p className="text-2xl font-extrabold text-emerald-600 mt-1.5">
-                {shortlistedOrInterviewCount}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                Active client interest
-              </p>
-            </div>
-
-            <div
-              onClick={() => setActiveTab("messages")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Client Threads & Alerts
-                </p>
-                <MessageSquare className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {conversations.length}
-              </p>
-              <p className="text-[11px] text-[#7957F5] font-semibold mt-0.5">
-                {unreadNotificationsCount} unread alerts
-              </p>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm col-span-2 sm:col-span-1">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Profile Impressions
-                </p>
-                <Eye className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {profile?.profile_views || 0}
-              </p>
-              <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                {profile?.is_public ? "Publicly Indexed" : "Hidden"}
-              </p>
-            </div>
-          </div>
-
-          {/* ─── 5-Tab Creative Studio Navigation ───────────────────────────── */}
-          <div className="flex overflow-x-auto border-b border-[#EEEAF5] mb-8 gap-1">
-            {[
-              {
-                id: "portfolio",
-                label: `Portfolio & Motion Reels (${projects.length})`,
-                icon: FolderKanban,
-              },
-              {
-                id: "jobs",
-                label: `Explore & Apply to Roles (${marketplaceJobs.length})`,
-                icon: Sparkles,
-              },
-              {
-                id: "applications",
-                label: `Application Tracker (${myApplications.length})`,
-                icon: Briefcase,
-              },
-              {
-                id: "messages",
-                label: `Client Messages & Alerts (${conversations.length})`,
-                icon: MessageSquare,
-              },
-              {
-                id: "profile",
-                label: "Craft Profile, Skills & CV",
-                icon: Settings,
-              },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as CreativeTab)}
-                  className={`flex items-center gap-2 pb-3.5 px-4 text-xs font-bold whitespace-nowrap transition-all border-b-2 ${
-                    isActive
-                      ? "border-[#7957F5] text-[#7957F5]"
-                      : "border-transparent text-[#777386] hover:text-[#171526]"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {loading ? (
-            <div className="p-16 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-              <RefreshCw className="w-7 h-7 text-[#7957F5] animate-spin mx-auto mb-3" />
-              <p className="text-sm font-bold text-[#171526]">
-                Loading Creative Studio...
-              </p>
-              <p className="text-xs text-[#777386] mt-1">
-                Syncing your portfolio deliverables, job applications, and client messages.
-              </p>
-            </div>
-          ) : (
-            <>
-              {/* ═══════════════════════════════════════════════════════════════
-                  TAB 1: PORTFOLIO & MOTION REELS STUDIO
-                 ═══════════════════════════════════════════════════════════════ */}
+          {/* ═══════════════════════════════════════════════════════════════
+              TAB 1: PORTFOLIO & MOTION REELS STUDIO
+             ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "portfolio" && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1306,32 +1398,32 @@ export default function CreativeDashboardPage() {
                       <h3 className="text-base font-extrabold text-[#171526]">
                         Showcase Projects & Motion Reels
                       </h3>
-                      <p className="text-xs text-[#777386]">
+                      <p className="text-xs text-[#77738D]">
                         Projects published here are immediately visible on your public showcase page and when applying to client roles.
                       </p>
                     </div>
                     <Button
                       size="sm"
                       onClick={openCreateProjectModal}
-                      className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                      className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                     >
                       <Plus className="w-4 h-4 mr-1.5" /> Add Project / Reel
                     </Button>
                   </div>
 
                   {projects.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <FolderKanban className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <FolderKanban className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h4 className="text-base font-extrabold text-[#171526]">
                         Your portfolio showcase is empty
                       </h4>
-                      <p className="text-xs text-[#777386] max-w-md mx-auto mt-1 mb-5">
+                      <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1 mb-5">
                         Add case studies, high-resolution visual work, or playable video reels so clients can evaluate your craft.
                       </p>
                       <Button
                         size="sm"
                         onClick={openCreateProjectModal}
-                        className="rounded-full bg-[#7957F5]"
+                        className="rounded-full bg-[#7952F5]"
                       >
                         <Plus className="w-4 h-4 mr-1.5" /> Publish First
                         Project
@@ -1344,7 +1436,7 @@ export default function CreativeDashboardPage() {
                         return (
                           <div
                             key={p.id}
-                            className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm overflow-hidden flex flex-col group hover:border-[#7957F5] transition-all"
+                            className="rounded-3xl glass-panel overflow-hidden flex flex-col group hover:border-[#7952F5] transition-all"
                           >
                             <div className="relative h-48 w-full bg-zinc-900 overflow-hidden flex items-center justify-center">
                               {isVideo ? (
@@ -1355,7 +1447,7 @@ export default function CreativeDashboardPage() {
                                     className="w-full h-full object-cover opacity-85"
                                   />
                                   <div className="absolute inset-0 flex items-center justify-center bg-black/35">
-                                    <div className="w-10 h-10 rounded-full bg-[#7957F5] text-white flex items-center justify-center shadow-lg">
+                                    <div className="w-10 h-10 rounded-full bg-[#7952F5] text-white flex items-center justify-center shadow-lg">
                                       <Play className="w-4 h-4 fill-white ml-0.5" />
                                     </div>
                                   </div>
@@ -1382,7 +1474,7 @@ export default function CreativeDashboardPage() {
                               )}
 
                               {p.is_featured && (
-                                <span className="absolute top-3 right-3 bg-[#7957F5] text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
+                                <span className="absolute top-3 right-3 bg-[#7952F5] text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
                                   ★ Featured
                                 </span>
                               )}
@@ -1394,7 +1486,7 @@ export default function CreativeDashboardPage() {
                                   <Badge variant="subtle" size="sm">
                                     {p.category_name || "Creative Case Study"}
                                   </Badge>
-                                  <span className="text-[10px] font-bold text-[#777386]">
+                                  <span className="text-[10px] font-bold text-[#77738D]">
                                     {p.is_public ? "Public" : "Private"}
                                   </span>
                                 </div>
@@ -1402,7 +1494,7 @@ export default function CreativeDashboardPage() {
                                   {p.title}
                                 </h4>
                                 {p.description && (
-                                  <p className="text-xs text-[#777386] mt-1 line-clamp-2 leading-relaxed">
+                                  <p className="text-xs text-[#77738D] mt-1 line-clamp-2 leading-relaxed">
                                     {p.description}
                                   </p>
                                 )}
@@ -1412,7 +1504,7 @@ export default function CreativeDashboardPage() {
                                     {p.tools_used.slice(0, 4).map((t) => (
                                       <span
                                         key={t}
-                                        className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-semibold text-[#171526]"
+                                        className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-[10px] font-semibold text-[#171526]"
                                       >
                                         {t}
                                       </span>
@@ -1421,18 +1513,18 @@ export default function CreativeDashboardPage() {
                                 )}
                               </div>
 
-                              <div className="mt-4 pt-3 border-t border-[#EEEAF5] flex items-center justify-between">
+                              <div className="mt-4 pt-3 border-t border-[#EAE1FF] flex items-center justify-between">
                                 {p.project_url ? (
                                   <a
                                     href={p.project_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#7957F5] font-bold hover:underline text-xs"
+                                    className="text-[#7952F5] font-bold hover:underline text-xs"
                                   >
                                     Live Case Study ↗
                                   </a>
                                 ) : (
-                                  <span className="text-[11px] text-[#777386]">
+                                  <span className="text-[11px] text-[#77738D]">
                                     Portfolio Deliverable
                                   </span>
                                 )}
@@ -1440,7 +1532,7 @@ export default function CreativeDashboardPage() {
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     onClick={() => openEditProjectModal(p)}
-                                    className="p-1.5 rounded-lg border border-[#EEEAF5] hover:bg-[#FCFAFF] text-[#777386] hover:text-[#171526]"
+                                    className="p-1.5 rounded-lg border border-[#EAE1FF] hover:bg-[#FCFAFF] text-[#77738D] hover:text-[#171526]"
                                     title="Edit project"
                                   >
                                     <Edit className="w-3.5 h-3.5" />
@@ -1449,7 +1541,7 @@ export default function CreativeDashboardPage() {
                                     onClick={() =>
                                       handleDeleteProject(p.id, p.title)
                                     }
-                                    className="p-1.5 rounded-lg border border-[#EEEAF5] hover:bg-rose-50 text-[#777386] hover:text-rose-600"
+                                    className="p-1.5 rounded-lg border border-[#EAE1FF] hover:bg-rose-50 text-[#77738D] hover:text-rose-600"
                                     title="Delete project"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1471,14 +1563,14 @@ export default function CreativeDashboardPage() {
               {activeTab === "jobs" && (
                 <div className="space-y-6">
                   {/* Search & Filter Bar */}
-                  <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="p-4 rounded-2xl glass-panel flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => setShowSavedJobsOnly(false)}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
                           !showSavedJobsOnly
-                            ? "bg-[#7957F5] text-white"
-                            : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#FCFAFF] text-[#77738D] border border-[#EAE1FF]"
                         }`}
                       >
                         All Active Roles ({marketplaceJobs.length})
@@ -1487,8 +1579,8 @@ export default function CreativeDashboardPage() {
                         onClick={() => setShowSavedJobsOnly(true)}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 ${
                           showSavedJobsOnly
-                            ? "bg-[#7957F5] text-white"
-                            : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#FCFAFF] text-[#77738D] border border-[#EAE1FF]"
                         }`}
                       >
                         <Bookmark className="w-3.5 h-3.5" />
@@ -1500,7 +1592,7 @@ export default function CreativeDashboardPage() {
                         onChange={(e) =>
                           setJobArrangementFilter(e.target.value)
                         }
-                        className="rounded-full bg-[#FCFAFF] border border-[#EEEAF5] px-3.5 py-1.5 text-xs font-semibold text-[#171526] outline-none"
+                        className="rounded-full bg-[#FCFAFF] border border-[#EAE1FF] px-3.5 py-1.5 text-xs font-semibold text-[#171526] outline-none"
                       >
                         <option value="all">All Arrangements</option>
                         <option value="remote">Remote</option>
@@ -1510,24 +1602,24 @@ export default function CreativeDashboardPage() {
                     </div>
 
                     <div className="relative w-full md:w-72">
-                      <Search className="w-3.5 h-3.5 text-[#777386] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={jobSearch}
                         onChange={(e) => setJobSearch(e.target.value)}
                         placeholder="Search role title, studio, tools..."
-                        className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                        className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                       />
                     </div>
                   </div>
 
                   {filteredMarketplaceJobs.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <Briefcase className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <Briefcase className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h3 className="text-base font-extrabold text-[#171526]">
                         No active roles match your current filter
                       </h3>
-                      <p className="text-xs text-[#777386] mt-1">
+                      <p className="text-xs text-[#77738D] mt-1">
                         Try clearing your search or switching back to All Active Roles.
                       </p>
                     </div>
@@ -1552,12 +1644,12 @@ export default function CreativeDashboardPage() {
                       return (
                         <div
                           key={j.id}
-                          className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5]/40 transition-all overflow-hidden"
+                          className="rounded-3xl glass-panel hover:border-[#7952F5]/40 transition-all overflow-hidden"
                         >
-                          <div className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#EEEAF5]/70">
+                          <div className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#EAE1FF]/70">
                             <div>
                               <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                                <span className="text-xs font-bold text-[#7957F5] bg-[#E9DFFF] px-2.5 py-0.5 rounded-full">
+                                <span className="text-xs font-bold text-[#7952F5] bg-[#EAE1FF] px-2.5 py-0.5 rounded-full">
                                   {j.category?.name || "Design & Creative"}
                                 </span>
                                 <span className="text-xs font-bold text-[#171526]">
@@ -1581,7 +1673,7 @@ export default function CreativeDashboardPage() {
                               <h3 className="text-lg font-extrabold text-[#171526]">
                                 {j.title}
                               </h3>
-                              <p className="text-xs text-[#777386] mt-0.5">
+                              <p className="text-xs text-[#77738D] mt-0.5">
                                 {j.location || "Remote"} •{" "}
                                 {(j.work_arrangement || "remote").toUpperCase()}{" "}
                                 •{" "}
@@ -1596,8 +1688,8 @@ export default function CreativeDashboardPage() {
                                 onClick={() => toggleSaveJob(j.id)}
                                 className={`p-2 rounded-full border transition-colors ${
                                   isSaved
-                                    ? "bg-[#E9DFFF] border-[#7957F5] text-[#7957F5]"
-                                    : "bg-[#FCFAFF] border-[#EEEAF5] text-[#777386]"
+                                    ? "bg-[#EAE1FF] border-[#7952F5] text-[#7952F5]"
+                                    : "bg-[#FCFAFF] border-[#EAE1FF] text-[#77738D]"
                                 }`}
                                 title="Bookmark role"
                               >
@@ -1623,7 +1715,7 @@ export default function CreativeDashboardPage() {
                                 <Button
                                   size="sm"
                                   onClick={() => openApplyModal(j)}
-                                  className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                                  className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                                 >
                                   <Send className="w-3.5 h-3.5 mr-1" /> Apply
                                   Now
@@ -1634,10 +1726,10 @@ export default function CreativeDashboardPage() {
                                 onClick={() =>
                                   setExpandedJobId(isExpanded ? null : j.id)
                                 }
-                                className="p-2 rounded-full border border-[#EEEAF5] hover:bg-[#FCFAFF] text-[#777386]"
+                                className="p-2 rounded-full border border-[#EAE1FF] hover:bg-[#FCFAFF] text-[#77738D]"
                               >
                                 {isExpanded ? (
-                                  <ChevronUp className="w-4 h-4 text-[#7957F5]" />
+                                  <ChevronUp className="w-4 h-4 text-[#7952F5]" />
                                 ) : (
                                   <ChevronDown className="w-4 h-4" />
                                 )}
@@ -1647,21 +1739,21 @@ export default function CreativeDashboardPage() {
 
                           {isExpanded && (
                             <div className="p-6 sm:p-8 space-y-5 bg-[#FCFAFF]/50">
-                              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5]">
+                              <div className="p-5 rounded-2xl glass-panel">
                                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171526] mb-2">
                                   1. Scope, Vision & Deliverables
                                 </h4>
-                                <p className="text-xs text-[#777386] leading-relaxed">
+                                <p className="text-xs text-[#77738D] leading-relaxed">
                                   {j.description}
                                 </p>
                                 {respList.length > 0 && (
-                                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4 pt-3 border-t border-[#EEEAF5] text-xs text-[#777386]">
+                                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4 pt-3 border-t border-[#EAE1FF] text-xs text-[#77738D]">
                                     {respList.map((r, idx) => (
                                       <li
                                         key={idx}
                                         className="flex items-start gap-2"
                                       >
-                                        <Check className="w-3.5 h-3.5 text-[#7957F5] shrink-0 mt-0.5" />
+                                        <Check className="w-3.5 h-3.5 text-[#7952F5] shrink-0 mt-0.5" />
                                         <span>{r}</span>
                                       </li>
                                     ))}
@@ -1670,18 +1762,18 @@ export default function CreativeDashboardPage() {
                               </div>
 
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5]">
+                                <div className="p-5 rounded-2xl glass-panel">
                                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171526] mb-2">
                                     2. Candidate Requirements
                                   </h4>
-                                  <ul className="space-y-1.5 text-xs text-[#777386]">
+                                  <ul className="space-y-1.5 text-xs text-[#77738D]">
                                     {reqList.map((req, idx) => (
                                       <li key={idx}>• {req}</li>
                                     ))}
                                   </ul>
                                 </div>
 
-                                <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5]">
+                                <div className="p-5 rounded-2xl glass-panel">
                                   <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171526] mb-2">
                                     3. Required Tools & Skills
                                   </h4>
@@ -1689,7 +1781,7 @@ export default function CreativeDashboardPage() {
                                     {skillList.map((sk) => (
                                       <span
                                         key={sk}
-                                        className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-semibold text-[#171526]"
+                                        className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-[11px] font-semibold text-[#171526]"
                                       >
                                         {sk}
                                       </span>
@@ -1712,7 +1804,7 @@ export default function CreativeDashboardPage() {
               {activeTab === "applications" && (
                 <div className="space-y-6">
                   {/* Stage Filter Pills */}
-                  <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5] flex flex-wrap items-center gap-1.5">
+                  <div className="p-4 rounded-2xl glass-panel flex flex-wrap items-center gap-1.5">
                     {[
                       { id: "all", label: "All Applications" },
                       { id: "submitted", label: "Submitted" },
@@ -1728,8 +1820,8 @@ export default function CreativeDashboardPage() {
                         onClick={() => setAppStageFilter(st.id)}
                         className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
                           appStageFilter === st.id
-                            ? "bg-[#7957F5] text-white"
-                            : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#FCFAFF] text-[#77738D] border border-[#EAE1FF]"
                         }`}
                       >
                         {st.label}
@@ -1738,18 +1830,18 @@ export default function CreativeDashboardPage() {
                   </div>
 
                   {filteredMyApplications.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <Briefcase className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <Briefcase className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h3 className="text-base font-extrabold text-[#171526]">
                         No job applications in this view
                       </h3>
-                      <p className="text-xs text-[#777386] mt-1 mb-5">
+                      <p className="text-xs text-[#77738D] mt-1 mb-5">
                         Explore open roles from verified clients and submit your portfolio in 1 click.
                       </p>
                       <Button
                         size="sm"
                         onClick={() => setActiveTab("jobs")}
-                        className="rounded-full bg-[#7957F5]"
+                        className="rounded-full bg-[#7952F5]"
                       >
                         Explore Active Roles
                       </Button>
@@ -1759,7 +1851,7 @@ export default function CreativeDashboardPage() {
                       {filteredMyApplications.map((a) => (
                         <div
                           key={a.id}
-                          className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4"
+                          className="p-6 rounded-3xl glass-panel space-y-4"
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div>
@@ -1782,7 +1874,7 @@ export default function CreativeDashboardPage() {
                                   )}
                                 </span>
                               </div>
-                              <p className="text-xs text-[#777386]">
+                              <p className="text-xs text-[#77738D]">
                                 <strong className="text-[#171526]">
                                   {a.client_name}
                                 </strong>{" "}
@@ -1812,7 +1904,7 @@ export default function CreativeDashboardPage() {
                                       a.job_title
                                     )
                                   }
-                                  className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                                  className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                                 >
                                   <MessageSquare className="w-3.5 h-3.5 mr-1" />{" "}
                                   Message Client
@@ -1831,7 +1923,7 @@ export default function CreativeDashboardPage() {
                           )}
 
                           {a.cover_letter && (
-                            <p className="text-xs text-[#777386] bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
+                            <p className="text-xs text-[#77738D] bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EAE1FF]">
                               <strong className="text-[#171526]">
                                 Your Cover Note:{" "}
                               </strong>
@@ -1852,10 +1944,10 @@ export default function CreativeDashboardPage() {
                 <div className="space-y-6">
                   {/* Live Notifications / Role Invitations Bar */}
                   {notifications.length > 0 && (
-                    <div className="p-5 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-3">
+                    <div className="p-5 rounded-3xl glass-panel space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <Bell className="w-4 h-4 text-[#7957F5]" />
+                          <Bell className="w-4 h-4 text-[#7952F5]" />
                           <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                             Recent Role Invitations & Stage Alerts (
                             {notifications.length})
@@ -1864,7 +1956,7 @@ export default function CreativeDashboardPage() {
                         {unreadNotificationsCount > 0 && (
                           <button
                             onClick={handleMarkAllNotificationsRead}
-                            className="text-xs font-bold text-[#7957F5] hover:underline"
+                            className="text-xs font-bold text-[#7952F5] hover:underline"
                           >
                             Mark all as read
                           </button>
@@ -1876,8 +1968,8 @@ export default function CreativeDashboardPage() {
                             key={n.id}
                             className={`p-3.5 rounded-2xl border text-xs ${
                               n.is_read
-                                ? "bg-[#FCFAFF] border-[#EEEAF5] text-[#777386]"
-                                : "bg-[#E9DFFF]/40 border-[#7957F5]/40 text-[#171526]"
+                                ? "bg-[#FCFAFF] border-[#EAE1FF] text-[#77738D]"
+                                : "bg-[#EAE1FF]/40 border-[#7952F5]/40 text-[#171526]"
                             }`}
                           >
                             <p className="font-extrabold text-[#171526]">
@@ -1891,9 +1983,9 @@ export default function CreativeDashboardPage() {
                   )}
 
                   {/* Split-Pane Conversations */}
-                  <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[500px]">
-                    <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EEEAF5] bg-[#FCFAFF]/60 flex flex-col">
-                      <div className="p-4 border-b border-[#EEEAF5]">
+                  <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[500px]">
+                    <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex flex-col">
+                      <div className="p-4 border-b border-[#EAE1FF]">
                         <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                           Client Conversations ({conversations.length})
                         </h3>
@@ -1901,13 +1993,13 @@ export default function CreativeDashboardPage() {
 
                       {conversations.length === 0 ? (
                         <div className="p-8 text-center my-auto">
-                          <MessageSquare className="w-7 h-7 text-[#7957F5] mx-auto mb-2" />
+                          <MessageSquare className="w-7 h-7 text-[#7952F5] mx-auto mb-2" />
                           <p className="text-xs font-bold text-[#171526]">
                             No client threads yet
                           </p>
                         </div>
                       ) : (
-                        <div className="divide-y divide-[#EEEAF5] overflow-y-auto max-h-[440px]">
+                        <div className="divide-y divide-[#EAE1FF] overflow-y-auto max-h-[440px]">
                           {conversations.map((c) => {
                             const isSelected = activeConversationId === c.id;
                             return (
@@ -1916,7 +2008,7 @@ export default function CreativeDashboardPage() {
                                 onClick={() => setActiveConversationId(c.id)}
                                 className={`w-full text-left p-4 transition-colors ${
                                   isSelected
-                                    ? "bg-[#E9DFFF]/50 border-l-4 border-[#7957F5]"
+                                    ? "bg-[#EAE1FF]/50 border-l-4 border-[#7952F5]"
                                     : "hover:bg-white"
                                 }`}
                               >
@@ -1925,16 +2017,16 @@ export default function CreativeDashboardPage() {
                                     {c.other_participant?.name ||
                                       "Client Studio"}
                                   </p>
-                                  <span className="text-[10px] font-semibold text-[#7957F5] uppercase">
+                                  <span className="text-[10px] font-semibold text-[#7952F5] uppercase">
                                     {c.other_participant?.role || "client"}
                                   </span>
                                 </div>
                                 {c.subject && (
-                                  <p className="text-[11px] font-bold text-[#7957F5] truncate mt-0.5">
+                                  <p className="text-[11px] font-bold text-[#7952F5] truncate mt-0.5">
                                     {c.subject}
                                   </p>
                                 )}
-                                <p className="text-xs text-[#777386] line-clamp-1 mt-1">
+                                <p className="text-xs text-[#77738D] line-clamp-1 mt-1">
                                   {c.last_message || "No messages yet"}
                                 </p>
                               </button>
@@ -1947,13 +2039,13 @@ export default function CreativeDashboardPage() {
                     <div className="lg:col-span-8 flex flex-col justify-between bg-white">
                       {activeConversationId ? (
                         <>
-                          <div className="p-4 sm:p-5 border-b border-[#EEEAF5] bg-[#FCFAFF]/40">
+                          <div className="p-4 sm:p-5 border-b border-[#EAE1FF] bg-[#FCFAFF]/40">
                             <h4 className="text-sm font-extrabold text-[#171526]">
                               {conversations.find(
                                 (c) => c.id === activeConversationId
                               )?.other_participant?.name || "Client Thread"}
                             </h4>
-                            <p className="text-xs text-[#7957F5] font-semibold">
+                            <p className="text-xs text-[#7952F5] font-semibold">
                               {
                                 conversations.find(
                                   (c) => c.id === activeConversationId
@@ -1964,7 +2056,7 @@ export default function CreativeDashboardPage() {
 
                           <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[340px]">
                             {loadingMessages ? (
-                              <p className="text-xs text-[#777386] text-center py-8">
+                              <p className="text-xs text-[#77738D] text-center py-8">
                                 Loading messages...
                               </p>
                             ) : (
@@ -1978,8 +2070,8 @@ export default function CreativeDashboardPage() {
                                   <div
                                     className={`max-w-lg rounded-2xl px-4 py-3 text-xs leading-relaxed ${
                                       m.is_me
-                                        ? "bg-[#7957F5] text-white rounded-br-none"
-                                        : "bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] rounded-bl-none"
+                                        ? "bg-[#7952F5] text-white rounded-br-none"
+                                        : "bg-[#FCFAFF] border border-[#EAE1FF] text-[#171526] rounded-bl-none"
                                     }`}
                                   >
                                     <p className="font-bold text-[10px] opacity-80 mb-1">
@@ -1994,20 +2086,20 @@ export default function CreativeDashboardPage() {
 
                           <form
                             onSubmit={handleSendChatMessage}
-                            className="p-4 border-t border-[#EEEAF5] flex items-center gap-3 bg-[#FCFAFF]/40"
+                            className="p-4 border-t border-[#EAE1FF] flex items-center gap-3 bg-[#FCFAFF]/40"
                           >
                             <input
                               type="text"
                               value={messageInput}
                               onChange={(e) => setMessageInput(e.target.value)}
                               placeholder="Reply to client..."
-                              className="flex-1 rounded-full bg-white border border-[#EEEAF5] px-4 py-2.5 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                              className="flex-1 rounded-full bg-white border border-[#EAE1FF] px-4 py-2.5 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                             />
                             <Button
                               type="submit"
                               size="sm"
                               disabled={sendingMessage || !messageInput.trim()}
-                              className="rounded-full bg-[#7957F5] hover:bg-[#6844E2] px-5"
+                              className="rounded-full bg-[#7952F5] hover:bg-[#6844E2] px-5"
                             >
                               <Send className="w-3.5 h-3.5 mr-1" />
                               Send
@@ -2016,7 +2108,7 @@ export default function CreativeDashboardPage() {
                         </>
                       ) : (
                         <div className="p-12 text-center my-auto">
-                          <MessageSquare className="w-8 h-8 text-[#7957F5] mx-auto mb-2" />
+                          <MessageSquare className="w-8 h-8 text-[#7952F5] mx-auto mb-2" />
                           <p className="text-sm font-bold text-[#171526]">
                             Select a conversation to view messages
                           </p>
@@ -2033,16 +2125,16 @@ export default function CreativeDashboardPage() {
               {activeTab === "profile" && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
                   {/* Left Column: Main Profile, Rates, Skills & Links */}
-                  <div className="lg:col-span-7 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm p-6 sm:p-8">
+                  <div className="lg:col-span-7 rounded-3xl glass-panel p-6 sm:p-8">
                     <h2 className="text-lg font-extrabold text-[#171526] mb-1">
                       Creative Identity, Rates & Skills
                     </h2>
-                    <p className="text-xs text-[#777386] mb-6">
+                    <p className="text-xs text-[#77738D] mb-6">
                       Powers your public showcase page (`/creatives/{profile?.id}`) and client search matching.
                     </p>
 
                     <form onSubmit={handleSaveProfile} className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF]">
                         <Input
                           label="Username (@handle)"
                           value={username}
@@ -2055,7 +2147,7 @@ export default function CreativeDashboardPage() {
                           <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
                             Unique Creative ID
                           </label>
-                          <div className="w-full rounded-2xl bg-white border border-[#EEEAF5] px-4 py-3 text-sm font-mono font-bold text-[#7957F5]">
+                          <div className="w-full rounded-2xl glass-panel px-4 py-3 text-sm font-mono font-bold text-[#7952F5]">
                             {profile?.user?.member_id || user?.member_id || "Assigned"}
                           </div>
                         </div>
@@ -2095,7 +2187,7 @@ export default function CreativeDashboardPage() {
                           rows={3}
                           value={bio}
                           onChange={(e) => setBio(e.target.value)}
-                          className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                          className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                         />
                       </div>
 
@@ -2154,7 +2246,7 @@ export default function CreativeDashboardPage() {
                         placeholder="Figma, Design Systems, Typography, Cinema 4D, Houdini"
                       />
 
-                      <div className="pt-3 border-t border-[#EEEAF5] grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="pt-3 border-t border-[#EAE1FF] grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
                           label="Personal Portfolio Website"
                           value={websiteUrl}
@@ -2178,11 +2270,11 @@ export default function CreativeDashboardPage() {
                         />
                       </div>
 
-                      <div className="flex justify-end pt-4 border-t border-[#EEEAF5]">
+                      <div className="flex justify-end pt-4 border-t border-[#EAE1FF]">
                         <Button
                           type="submit"
                           disabled={savingProfile}
-                          className="rounded-full px-6 bg-[#7957F5] hover:bg-[#6844E2]"
+                          className="rounded-full px-6 bg-[#7952F5] hover:bg-[#6844E2]"
                         >
                           {savingProfile
                             ? "Saving Profile..."
@@ -2206,9 +2298,9 @@ export default function CreativeDashboardPage() {
                     )}
 
                     {/* Work Experience */}
-                    <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm p-6 space-y-4">
+                    <div className="rounded-3xl glass-panel p-6 space-y-4">
                       <div className="flex items-center gap-2">
-                        <Briefcase className="w-4 h-4 text-[#7957F5]" />
+                        <Briefcase className="w-4 h-4 text-[#7952F5]" />
                         <h3 className="text-sm font-extrabold text-[#171526]">
                           Work Experience & Studio History
                         </h3>
@@ -2220,26 +2312,26 @@ export default function CreativeDashboardPage() {
                             {profile.work_experiences.map((w) => (
                               <div
                                 key={w.id}
-                                className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start justify-between gap-2"
+                                className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] flex items-start justify-between gap-2"
                               >
                                 <div>
                                   <p className="text-xs font-extrabold text-[#171526]">
                                     {w.title} • {w.company}
                                   </p>
                                   {w.location && (
-                                    <p className="text-[11px] text-[#777386]">
+                                    <p className="text-[11px] text-[#77738D]">
                                       {w.location}
                                     </p>
                                   )}
                                   {w.description && (
-                                    <p className="text-[11px] text-[#777386] mt-1">
+                                    <p className="text-[11px] text-[#77738D] mt-1">
                                       {w.description}
                                     </p>
                                   )}
                                 </div>
                                 <button
                                   onClick={() => handleDeleteExperience(w.id)}
-                                  className="text-[#777386] hover:text-rose-600"
+                                  className="text-[#77738D] hover:text-rose-600"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -2250,7 +2342,7 @@ export default function CreativeDashboardPage() {
 
                       <form
                         onSubmit={handleAddExperience}
-                        className="space-y-3 pt-2 border-t border-[#EEEAF5]"
+                        className="space-y-3 pt-2 border-t border-[#EAE1FF]"
                       >
                         <div className="grid grid-cols-2 gap-2.5">
                           <Input
@@ -2286,9 +2378,9 @@ export default function CreativeDashboardPage() {
                     </div>
 
                     {/* Education */}
-                    <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm p-6 space-y-4">
+                    <div className="rounded-3xl glass-panel p-6 space-y-4">
                       <div className="flex items-center gap-2">
-                        <GraduationCap className="w-4 h-4 text-[#7957F5]" />
+                        <GraduationCap className="w-4 h-4 text-[#7952F5]" />
                         <h3 className="text-sm font-extrabold text-[#171526]">
                           Education & Credentials
                         </h3>
@@ -2299,19 +2391,19 @@ export default function CreativeDashboardPage() {
                           {profile.education.map((ed) => (
                             <div
                               key={ed.id}
-                              className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start justify-between gap-2"
+                              className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] flex items-start justify-between gap-2"
                             >
                               <div>
                                 <p className="text-xs font-extrabold text-[#171526]">
                                   {ed.institution}
                                 </p>
-                                <p className="text-[11px] text-[#777386]">
+                                <p className="text-[11px] text-[#77738D]">
                                   {ed.degree} {ed.field_of_study}
                                 </p>
                               </div>
                               <button
                                 onClick={() => handleDeleteEducation(ed.id)}
-                                className="text-[#777386] hover:text-rose-600"
+                                className="text-[#77738D] hover:text-rose-600"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -2322,7 +2414,7 @@ export default function CreativeDashboardPage() {
 
                       <form
                         onSubmit={handleAddEducation}
-                        className="space-y-3 pt-2 border-t border-[#EEEAF5]"
+                        className="space-y-3 pt-2 border-t border-[#EAE1FF]"
                       >
                         <Input
                           label="Institution / School"
@@ -2360,23 +2452,22 @@ export default function CreativeDashboardPage() {
               )}
             </>
           )}
-        </div>
 
         {/* ═══════════════════════════════════════════════════════════════════
             MODAL 1: ADD / EDIT PORTFOLIO PROJECT OR MOTION REEL
            ═══════════════════════════════════════════════════════════════════ */}
         {isProjectModalOpen && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EEEAF5] my-8">
+            <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7957F5]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
                   {editingProjectId
                     ? "Edit Portfolio Work"
                     : "New Portfolio Deliverable"}
                 </span>
                 <button
                   onClick={() => setIsProjectModalOpen(false)}
-                  className="text-xs font-bold text-[#777386]"
+                  className="text-xs font-bold text-[#77738D]"
                 >
                   ✕ Close
                 </button>
@@ -2387,7 +2478,7 @@ export default function CreativeDashboardPage() {
                   ? "Update Case Study / Reel"
                   : "Publish Work to Portfolio"}
               </h3>
-              <p className="text-xs text-[#777386] mb-5">
+              <p className="text-xs text-[#77738D] mb-5">
                 Showcase high-resolution imagery or playable MP4/WebM motion reels to clients.
               </p>
 
@@ -2408,7 +2499,7 @@ export default function CreativeDashboardPage() {
                     <select
                       value={projCategoryId}
                       onChange={(e) => setProjCategoryId(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-3 py-2.5 text-xs text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-3 py-2.5 text-xs text-[#171526] outline-none"
                     >
                       {categories.map((c) => (
                         <option key={c.id} value={c.id}>
@@ -2427,7 +2518,7 @@ export default function CreativeDashboardPage() {
                       onChange={(e) =>
                         setProjMediaType(e.target.value as "image" | "video")
                       }
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-3 py-2.5 text-xs text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-3 py-2.5 text-xs text-[#171526] outline-none"
                     >
                       <option value="image">🖼️ Visual Case Study</option>
                       <option value="video">🎬 Video / Motion Reel</option>
@@ -2444,7 +2535,7 @@ export default function CreativeDashboardPage() {
                     value={projDescription}
                     onChange={(e) => setProjDescription(e.target.value)}
                     placeholder="Describe your creative role, deliverables, and brand outcomes..."
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
@@ -2484,7 +2575,7 @@ export default function CreativeDashboardPage() {
                       type="checkbox"
                       checked={projFeatured}
                       onChange={(e) => setProjFeatured(e.target.checked)}
-                      className="accent-[#7957F5]"
+                      className="accent-[#7952F5]"
                     />
                     Featured Work
                   </label>
@@ -2493,13 +2584,13 @@ export default function CreativeDashboardPage() {
                       type="checkbox"
                       checked={projPublic}
                       onChange={(e) => setProjPublic(e.target.checked)}
-                      className="accent-[#7957F5]"
+                      className="accent-[#7952F5]"
                     />
                     Visible in Public Directory
                   </label>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EEEAF5]">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EAE1FF]">
                   <Button
                     type="button"
                     variant="ghost"
@@ -2510,7 +2601,7 @@ export default function CreativeDashboardPage() {
                   <Button
                     type="submit"
                     disabled={savingProject}
-                    className="rounded-full px-6 bg-[#7957F5] hover:bg-[#6844E2]"
+                    className="rounded-full px-6 bg-[#7952F5] hover:bg-[#6844E2]"
                   >
                     {savingProject ? "Saving..." : "Publish to Portfolio"}
                   </Button>
@@ -2525,14 +2616,14 @@ export default function CreativeDashboardPage() {
            ═══════════════════════════════════════════════════════════════════ */}
         {applyingJob && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-[#EEEAF5] my-8 max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="glass-panel-strong rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto space-y-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7957F5]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
                   Submit Creative Application
                 </span>
                 <button
                   onClick={() => setApplyingJob(null)}
-                  className="text-xs font-bold text-[#777386]"
+                  className="text-xs font-bold text-[#77738D]"
                 >
                   ✕ Close
                 </button>
@@ -2542,7 +2633,7 @@ export default function CreativeDashboardPage() {
                 <h3 className="text-xl font-extrabold text-[#171526]">
                   {applyingJob.title}
                 </h3>
-                <p className="text-xs text-[#777386] mt-0.5">
+                <p className="text-xs text-[#77738D] mt-0.5">
                   {applyingJob.company_name} •{" "}
                   {formatSalary(
                     applyingJob.salary_min,
@@ -2563,13 +2654,13 @@ export default function CreativeDashboardPage() {
                     required
                     value={coverLetterInput}
                     onChange={(e) => setCoverLetterInput(e.target.value)}
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
                 {applyingJob.custom_questions &&
                   applyingJob.custom_questions.length > 0 && (
-                    <div className="space-y-3 pt-2 border-t border-[#EEEAF5]">
+                    <div className="space-y-3 pt-2 border-t border-[#EAE1FF]">
                       <p className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                         Client Screening Questions
                       </p>
@@ -2588,7 +2679,7 @@ export default function CreativeDashboardPage() {
                                 [q]: e.target.value,
                               }))
                             }
-                            className="w-full rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] px-3.5 py-2 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                            className="w-full rounded-xl bg-[#FCFAFF] border border-[#EAE1FF] px-3.5 py-2 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                           />
                         </div>
                       ))}
@@ -2596,7 +2687,7 @@ export default function CreativeDashboardPage() {
                   )}
 
                 {projects.length > 0 && (
-                  <div className="pt-2 border-t border-[#EEEAF5]">
+                  <div className="pt-2 border-t border-[#EAE1FF]">
                     <p className="text-xs font-extrabold uppercase tracking-wider text-[#171526] mb-2">
                       Attach Portfolio Projects ({selectedProjectIds.length}{" "}
                       selected)
@@ -2607,7 +2698,7 @@ export default function CreativeDashboardPage() {
                         return (
                           <label
                             key={p.id}
-                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] text-xs cursor-pointer"
+                            className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF] text-xs cursor-pointer"
                           >
                             <input
                               type="checkbox"
@@ -2619,7 +2710,7 @@ export default function CreativeDashboardPage() {
                                     : [...prev, p.id]
                                 )
                               }
-                              className="accent-[#7957F5]"
+                              className="accent-[#7952F5]"
                             />
                             <span className="font-bold text-[#171526]">
                               {p.title}
@@ -2631,7 +2722,7 @@ export default function CreativeDashboardPage() {
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-[#EEEAF5]">
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#EAE1FF]">
                   <Button
                     type="button"
                     variant="ghost"
@@ -2642,7 +2733,7 @@ export default function CreativeDashboardPage() {
                   <Button
                     type="submit"
                     disabled={submittingApplication}
-                    className="rounded-full bg-[#7957F5] hover:bg-[#6844E2] px-6"
+                    className="rounded-full bg-[#7952F5] hover:bg-[#6844E2] px-6"
                   >
                     <Send className="w-3.5 h-3.5 mr-1.5" />
                     {submittingApplication
@@ -2668,7 +2759,7 @@ export default function CreativeDashboardPage() {
               <button
                 type="button"
                 onClick={() => setShowQrModal(false)}
-                className="absolute -top-3 -right-3 z-10 p-2 rounded-full bg-white border border-[#EEEAF5] shadow-md text-[#171526] hover:bg-[#FCFAFF]"
+                className="absolute -top-3 -right-3 z-10 p-2 rounded-full bg-white border border-[#EAE1FF] shadow-md text-[#171526] hover:bg-[#FCFAFF]"
                 aria-label="Close QR Pass"
               >
                 <X className="w-4 h-4" />
@@ -2684,9 +2775,6 @@ export default function CreativeDashboardPage() {
             </div>
           </div>
         )}
-      </main>
-
-      <Footer />
-    </div>
+    </DashboardShell>
   );
 }

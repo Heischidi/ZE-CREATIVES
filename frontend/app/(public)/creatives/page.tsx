@@ -1,295 +1,481 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import Link from "next/link";
+import React, { useState, useEffect, Suspense, useCallback, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Search,
   MapPin,
-  ShieldCheck,
-  ExternalLink,
-  Film,
-  Image as ImageIcon,
   Users,
+  SlidersHorizontal,
+  X,
+  RefreshCw,
+  AlertCircle,
+  Sparkles,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  CreativeProfileCard,
+  CreativeCardData,
+  mapApiCreativeToCard,
+} from "@/components/marketplace/CreativeProfileCard";
 import { publicApi } from "@/lib/api";
 
-const categories = [
-  "All Disciplines",
-  "Brand & Identity",
-  "UI / UX Design",
-  "3D & Motion",
-  "Art Direction",
-  "Illustration",
-  "Photography & Film",
+interface CategoryItem {
+  id: string;
+  name: string;
+}
+
+const AVAILABILITY_OPTIONS = [
+  { label: "Any Availability", value: "" },
+  { label: "Available Now", value: "available" },
+  { label: "Open to Offers", value: "open_to_offers" },
+  { label: "Booked", value: "not_available" },
 ];
 
-export default function CreativesDirectoryPage() {
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("All Disciplines");
-  const [creatives, setCreatives] = useState<any[]>([]);
+function CreativesDirectoryContent() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") || "";
+
+  const [search, setSearch] = useState(initialSearch);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [skillFilter, setSkillFilter] = useState("");
+  const [locationFilter, setLocationFilter] = useState("");
+  const [availabilityFilter, setAvailabilityFilter] = useState("");
+
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [rawCreatives, setRawCreatives] = useState<CreativeCardData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   useEffect(() => {
-    setIsLoading(true);
     publicApi
-      .getCreatives()
+      .getCategories()
       .then((res) => {
-        const items = res.data?.items;
-        if (Array.isArray(items) && items.length > 0) {
-          const mappedLive = items.map((c: any) => {
-            const fullName = `${c.first_name || ""} ${c.last_name || ""}`.trim() || "Creative";
-            const projs = Array.isArray(c.portfolio_projects) ? c.portfolio_projects : [];
-            const hasVideo = projs.some((p: any) => Boolean(p.video_url));
-            return {
-              id: c.id,
-              name: fullName,
-              username: c.username || null,
-              member_id: c.member_id || null,
-              headline: c.professional_headline || c.headline || "Verified Creative Specialist",
-              category: c.category_name || "Creative Craft",
-              location: c.location || "Remote",
-              rate: c.hourly_rate ? `$${c.hourly_rate}/hr` : "Contact for Rate",
-              avatar: c.avatar_url || "",
-              cover: c.cover_image_url || "/images/hero-sculpture.jpg",
-              tags:
-                Array.isArray(c.skills) && c.skills.length > 0
-                  ? c.skills.map((s: any) => s.name).slice(0, 4)
-                  : [],
-              availability:
-                c.availability_status === "available"
-                  ? "Available Now"
-                  : c.availability_status === "open_to_offers"
-                  ? "Taking Inquiries"
-                  : "Booked",
-              portfolioUrl: c.portfolio_url || "",
-              hasVideoReel: hasVideo,
-              photoCount: projs.length,
-            };
-          });
-          setCreatives(mappedLive);
-        } else {
-          setCreatives([]);
+        if (Array.isArray(res.data)) {
+          setCategories(res.data);
         }
       })
       .catch(() => {
-        setCreatives([]);
-      })
-      .finally(() => {
-        setIsLoading(false);
+        setCategories([]);
       });
   }, []);
 
-  const filteredCreatives = creatives.filter((cr) => {
-    if (
-      search &&
-      !cr.name.toLowerCase().includes(search.toLowerCase()) &&
-      !cr.headline.toLowerCase().includes(search.toLowerCase())
-    ) {
-      return false;
+  const fetchCreatives = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMsg("");
+    try {
+      const res = await publicApi.getCreatives({
+        search: search.trim() || undefined,
+        availability: availabilityFilter || undefined,
+        per_page: 60,
+      });
+      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      setRawCreatives(items.map(mapApiCreativeToCard));
+    } catch {
+      setRawCreatives([]);
+      setErrorMsg(
+        "Unable to load the vetted creative directory right now. Please try again."
+      );
+    } finally {
+      setIsLoading(false);
     }
-    if (
-      selectedCategory !== "All Disciplines" &&
-      !cr.category.toLowerCase().includes(selectedCategory.split(" ")[0].toLowerCase())
-    ) {
-      return false;
-    }
-    return true;
-  });
+  }, [search, availabilityFilter]);
+
+  useEffect(() => {
+    fetchCreatives();
+  }, [fetchCreatives]);
+
+  const availableSkills = useMemo(() => {
+    const set = new Set<string>();
+    rawCreatives.forEach((cr) => {
+      (cr.tags || []).forEach((t) => {
+        if (t) set.add(t);
+      });
+    });
+    return Array.from(set).slice(0, 12);
+  }, [rawCreatives]);
+
+  const filteredCreatives = useMemo(() => {
+    return rawCreatives.filter((cr) => {
+      if (selectedCategory) {
+        const matchCat = cr.discipline
+          .toLowerCase()
+          .includes(selectedCategory.toLowerCase());
+        const matchHeadline = cr.headline
+          .toLowerCase()
+          .includes(selectedCategory.toLowerCase());
+        if (!matchCat && !matchHeadline) return false;
+      }
+      if (skillFilter.trim()) {
+        const needle = skillFilter.trim().toLowerCase();
+        const inTags = (cr.tags || []).some((t) =>
+          t.toLowerCase().includes(needle)
+        );
+        const inHeadline = cr.headline.toLowerCase().includes(needle);
+        if (!inTags && !inHeadline) return false;
+      }
+      if (locationFilter.trim()) {
+        if (
+          !cr.location
+            .toLowerCase()
+            .includes(locationFilter.trim().toLowerCase())
+        ) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [rawCreatives, selectedCategory, skillFilter, locationFilter]);
+
+  const activeFilterCount = [
+    selectedCategory,
+    skillFilter,
+    locationFilter,
+    availabilityFilter,
+  ].filter(Boolean).length;
+
+  const resetFilters = () => {
+    setSearch("");
+    setSelectedCategory("");
+    setSkillFilter("");
+    setLocationFilter("");
+    setAvailabilityFilter("");
+  };
+
+  const renderFiltersPanel = () => (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-extrabold text-[#171526] flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-[#7952F5]" /> Directory
+          Filters
+        </h2>
+        {activeFilterCount > 0 && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="text-xs font-bold text-[#7952F5] hover:underline"
+          >
+            Reset ({activeFilterCount})
+          </button>
+        )}
+      </div>
+
+      {/* Category Filter */}
+      <div>
+        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#77738D] mb-2">
+          Discipline
+        </label>
+        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+          <button
+            type="button"
+            onClick={() => setSelectedCategory("")}
+            className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+              !selectedCategory
+                ? "bg-[#7952F5] text-white shadow-sm"
+                : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
+            }`}
+          >
+            All Disciplines
+          </button>
+          {categories.map((cat) => {
+            const active = selectedCategory === cat.name;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.name)}
+                className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  active
+                    ? "bg-[#7952F5] text-white shadow-sm"
+                    : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
+                }`}
+              >
+                {cat.name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Skills Filter */}
+      <div>
+        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#77738D] mb-2">
+          Skills &amp; Tools
+        </label>
+        <input
+          type="text"
+          value={skillFilter}
+          onChange={(e) => setSkillFilter(e.target.value)}
+          placeholder="e.g. Figma, Cinema 4D, Branding"
+          className="w-full px-3.5 py-2.5 rounded-2xl glass-input text-xs mb-2.5"
+        />
+        {availableSkills.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {availableSkills.map((sk) => {
+              const active = skillFilter.toLowerCase() === sk.toLowerCase();
+              return (
+                <button
+                  key={sk}
+                  type="button"
+                  onClick={() => setSkillFilter(active ? "" : sk)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-semibold border transition-all ${
+                    active
+                      ? "bg-[#7952F5] border-[#7952F5] text-white"
+                      : "bg-white/75 border-[#EAE1FF] text-[#77738D] hover:text-[#171526]"
+                  }`}
+                >
+                  {sk}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Location Filter */}
+      <div>
+        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#77738D] mb-2">
+          Location
+        </label>
+        <div className="relative">
+          <MapPin className="w-4 h-4 text-[#7952F5] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            placeholder="City or Country"
+            className="w-full pl-9 pr-3 py-2.5 rounded-2xl glass-input text-xs"
+          />
+        </div>
+      </div>
+
+      {/* Availability Filter */}
+      <div>
+        <label className="block text-[11px] font-bold uppercase tracking-wider text-[#77738D] mb-2">
+          Availability
+        </label>
+        <select
+          value={availabilityFilter}
+          onChange={(e) => setAvailabilityFilter(e.target.value)}
+          className="w-full px-3.5 py-2.5 rounded-2xl glass-input text-xs font-medium"
+        >
+          {AVAILABILITY_OPTIONS.map((opt) => (
+            <option key={opt.label} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+    <div className="min-h-screen flex flex-col ambient-mesh-bg text-[#171526]">
       <Navbar />
 
-      <main className="flex-1 pt-24 pb-20">
-        {/* Banner */}
-        <section className="bg-white border-b border-[#EEEAF5] py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Badge variant="secondary" className="mb-3">
-              Elite Talent Roster
+      <main className="flex-1 pt-28 sm:pt-32 pb-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Editorial Directory Header */}
+          <GlassCard variant="strong" className="p-6 sm:p-10 mb-8">
+            <Badge variant="secondary" className="mb-3 gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> Exclusive Vetted Roster
             </Badge>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-[#171526]">
-              Discover Vetted Creative Minds
-            </h1>
-            <p className="mt-2 text-base text-[#777386] max-w-2xl">
-              Every creative on Ze: is individually vetted for technical craft, storytelling, and professional delivery.
-            </p>
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div>
+                <h1 className="text-3xl sm:text-4xl font-extrabold text-[#171526] tracking-tight">
+                  Discover Vetted{" "}
+                  <span className="gradient-text-violet">Creative Minds</span>
+                </h1>
+                <p className="mt-2 text-sm sm:text-base text-[#77738D] max-w-2xl">
+                  Explore portfolio-driven specialists individually vetted for
+                  technical mastery, storytelling, and studio delivery.
+                </p>
+              </div>
+              <div className="text-xs font-bold text-[#7952F5] bg-[#F4F0FF] border border-[#EAE1FF] px-4 py-2 rounded-full self-start lg:self-auto">
+                {filteredCreatives.length} verified creatives
+              </div>
+            </div>
 
-            <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <div className="flex-1 relative">
-                <Search className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777386]" />
+                <Search className="w-4 h-4 text-[#7952F5] absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search by name, headline, or specialism..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-11 pr-4 py-3 bg-[#FCFAFF] border border-[#EEEAF5] rounded-xl text-sm text-[#171526] outline-none focus:border-[#7957F5] focus:bg-white transition-all"
+                  placeholder="Search by creative name, @username, ZĒ ID, or specialism..."
+                  className="w-full pl-11 pr-4 py-3 rounded-full glass-input text-sm"
                 />
               </div>
-
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-4 py-3 bg-[#FCFAFF] border border-[#EEEAF5] rounded-xl text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+              <Button
+                type="button"
+                variant="glass"
+                size="md"
+                onClick={() => setMobileFiltersOpen(true)}
+                className="lg:hidden shrink-0"
               >
-                {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                <SlidersHorizontal className="w-4 h-4 text-[#7952F5]" />
+                Filters
+                {activeFilterCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#7952F5] text-white text-[10px] font-bold">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </Button>
+            </div>
+          </GlassCard>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <aside className="hidden lg:block lg:col-span-4 xl:col-span-3 sticky top-28">
+              <GlassCard className="p-6">{renderFiltersPanel()}</GlassCard>
+            </aside>
+
+            <div className="lg:col-span-8 xl:col-span-9">
+              {errorMsg && (
+                <GlassCard className="p-5 mb-6 border-rose-200 bg-rose-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs font-semibold text-rose-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={fetchCreatives}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Retry
+                  </Button>
+                </GlassCard>
+              )}
+
+              {isLoading ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <div
+                      key={n}
+                      className="glass-panel rounded-3xl overflow-hidden h-96 animate-pulse"
+                    >
+                      <div className="h-48 bg-[#EAE1FF]/80" />
+                      <div className="p-6 space-y-3">
+                        <div className="h-4 w-36 bg-[#EAE1FF]/90 rounded-full" />
+                        <div className="h-3 w-48 bg-[#EAE1FF]/70 rounded-full" />
+                        <div className="h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : filteredCreatives.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {filteredCreatives.map((creative) => (
+                    <CreativeProfileCard key={creative.id} creative={creative} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon={<Users className="w-6 h-6" />}
+                  title={
+                    activeFilterCount > 0 || search
+                      ? "No creatives match your filters"
+                      : "No creatives published yet"
+                  }
+                  description={
+                    activeFilterCount > 0 || search
+                      ? "Try adjusting your discipline, skill, or location filters."
+                      : "Apply as a Creative to claim your @handle, ZĒ Creative ID, and scannable QR verification pass."
+                  }
+                  actionLabel={
+                    activeFilterCount > 0 || search
+                      ? "Reset Filters"
+                      : "Apply as a Creative"
+                  }
+                  onAction={
+                    activeFilterCount > 0 || search ? resetFilters : undefined
+                  }
+                  actionHref={
+                    activeFilterCount > 0 || search
+                      ? undefined
+                      : "/apply/creative"
+                  }
+                />
+              )}
             </div>
           </div>
-        </section>
-
-        {/* Directory Grid */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-          <p className="text-sm font-semibold text-[#777386] mb-6">
-            Showing <span className="text-[#171526]">{filteredCreatives.length}</span> verified creatives
-          </p>
-
-          {filteredCreatives.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {filteredCreatives.map((cr) => (
-                <div
-                  key={cr.id}
-                  className="rounded-3xl overflow-hidden bg-white border border-[#EEEAF5] hover:border-[#7957F5] hover:shadow-xl transition-all duration-300 flex flex-col"
-                >
-                  {/* Cover Image */}
-                  <div className="h-44 w-full relative overflow-hidden bg-zinc-100">
-                    <img
-                      src={cr.cover}
-                      alt={cr.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute top-3 right-3">
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/90 backdrop-blur-md text-emerald-700 shadow-sm">
-                        {cr.availability}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Profile Card Body */}
-                  <div className="p-6 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-3 -mt-12 mb-3 relative">
-                        {cr.avatar ? (
-                          <img
-                            src={cr.avatar}
-                            alt={cr.name}
-                            className="w-16 h-16 rounded-full border-4 border-white object-cover shadow-md bg-white"
-                          />
-                        ) : (
-                          <div className="w-16 h-16 rounded-full border-4 border-white bg-[#7957F5] text-white flex items-center justify-center font-extrabold text-xl shadow-md">
-                            {cr.name[0]}
-                          </div>
-                        )}
-                        <div className="pt-6">
-                          <h3 className="font-bold text-[#171526] text-base flex items-center gap-1.5">
-                            {cr.name}
-                            <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
-                          </h3>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                            {cr.username && (
-                              <span className="text-[11px] font-bold text-[#7957F5]">
-                                @{cr.username}
-                              </span>
-                            )}
-                            {cr.member_id && (
-                              <span className="text-[10px] font-mono font-semibold text-[#777386]">
-                                • {cr.member_id}
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-[#777386] flex items-center gap-1">
-                            <MapPin className="w-3 h-3" /> {cr.location}
-                          </span>
-                        </div>
-                      </div>
-
-                      <p className="text-xs font-semibold text-[#171526] mb-1">{cr.headline}</p>
-                      <p className="text-xs text-[#7957F5] font-medium mb-3">{cr.category}</p>
-
-                      {cr.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mb-3">
-                          {cr.tags.map((tag: string) => (
-                            <span
-                              key={tag}
-                              className="px-2.5 py-0.5 rounded-md bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] text-[#777386]"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Media & External Portfolio Badges */}
-                      <div className="pt-2 border-t border-[#EEEAF5]/60 mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          {cr.hasVideoReel && (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                              <Film className="w-3 h-3" /> Video Reel
-                            </span>
-                          )}
-                          <span className="flex items-center gap-1 text-[10px] font-semibold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-md">
-                            <ImageIcon className="w-3 h-3" /> {cr.photoCount} Works
-                          </span>
-                        </div>
-
-                        {cr.portfolioUrl && (
-                          <a
-                            href={cr.portfolioUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="text-[11px] font-bold text-[#7957F5] hover:underline flex items-center gap-1"
-                          >
-                            Portfolio <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="pt-4 border-t border-[#EEEAF5] flex items-center justify-between">
-                      <div>
-                        <span className="text-xs text-[#777386] block">Starting at</span>
-                        <span className="text-base font-extrabold text-[#7957F5]">{cr.rate}</span>
-                      </div>
-                      <Link href={`/creatives/${cr.id}`}>
-                        <Button size="sm" variant="secondary" className="rounded-full">
-                          View Portfolio
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-16 bg-white rounded-3xl border border-[#EEEAF5]">
-              <Users className="w-12 h-12 text-[#777386]/40 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-[#171526]">
-                {isLoading ? "Loading verified creatives..." : "No creatives published yet"}
-              </h3>
-              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
-                Sign up or apply as a Creative to publish your verified portfolio on the ZE:creatives directory.
-              </p>
-              <div className="mt-5">
-                <Link href="/apply/creative">
-                  <Button size="sm" className="rounded-full px-6">
-                    Apply as a Creative
-                  </Button>
-                </Link>
-              </div>
-            </div>
-          )}
         </div>
       </main>
 
+      {/* Mobile Slide-Out Filter Drawer */}
+      <AnimatePresence>
+        {mobileFiltersOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setMobileFiltersOpen(false)}
+            className="fixed inset-0 z-50 bg-[#171526]/45 backdrop-blur-sm lg:hidden flex justify-end"
+          >
+            <motion.div
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              onClick={(e: React.MouseEvent) => e.stopPropagation()}
+              className="w-full max-w-sm h-full glass-panel-strong rounded-none rounded-l-3xl p-6 overflow-y-auto flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#EAE1FF]">
+                  <span className="text-sm font-extrabold text-[#171526]">
+                    Filter Creatives
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen(false)}
+                    className="p-2 rounded-full hover:bg-[#F4F0FF] text-[#77738D]"
+                    aria-label="Close filters"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                {renderFiltersPanel()}
+              </div>
+
+              <div className="pt-5 mt-6 border-t border-[#EAE1FF]">
+                <Button
+                  type="button"
+                  variant="navy"
+                  size="lg"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="w-full"
+                >
+                  Show {filteredCreatives.length} Creatives
+                </Button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <Footer />
     </div>
+  );
+}
+
+export default function CreativesDirectoryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center ambient-mesh-bg text-sm font-semibold text-[#77738D]">
+          Loading creative directory...
+        </div>
+      }
+    >
+      <CreativesDirectoryContent />
+    </Suspense>
   );
 }

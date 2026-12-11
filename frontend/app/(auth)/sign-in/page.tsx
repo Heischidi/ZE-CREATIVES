@@ -48,14 +48,14 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center bg-[#FCFAFF] px-4 py-12">
+    <div className="min-h-screen flex flex-col justify-center items-center ambient-mesh-bg px-4 py-12">
       {/* Brand Logo */}
       <Link href="/" className="inline-flex items-center mb-8 group">
         <ZeLogo size="lg" />
       </Link>
 
       {/* Main Card */}
-      <div className="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-white border border-[#EEEAF5] shadow-[0_16px_40px_rgba(23,21,38,0.06)]">
+      <div className="w-full max-w-md p-8 sm:p-10 rounded-3xl glass-panel-strong">
         <div className="text-center mb-6">
           <h1 className="text-2xl font-extrabold text-[#171526]">Welcome to Ze: Creatives</h1>
           <p className="text-xs text-[#777386] mt-1.5">

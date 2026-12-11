@@ -5,682 +5,644 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Search,
-  Briefcase,
   MapPin,
-  Layers,
+  ArrowRight,
+  ShieldCheck,
+  Sparkles,
+  Briefcase,
+  Users,
   Palette,
-  Camera,
-  Film,
-  PenTool,
-  Code,
-  Music,
-  Scissors,
-  Bookmark,
-  Target,
-  Zap,
-  CreditCard,
+  Building2,
   UserPlus,
   FileCheck,
-  Award,
-  ShieldCheck,
-  Users,
+  QrCode,
+  Compass,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { MotionSection } from "@/components/ui/MotionSection";
+import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  OpportunityRowCard,
+  OpportunityRowJob,
+} from "@/components/marketplace/OpportunityRowCard";
+import {
+  CreativeProfileCard,
+  CreativeCardData,
+  mapApiCreativeToCard,
+} from "@/components/marketplace/CreativeProfileCard";
 import { publicApi } from "@/lib/api";
 import { useOnboardingStore } from "@/store/onboarding";
 
-const disciplinePills = [
-  { name: "Design", icon: Palette, slug: "design" },
-  { name: "Photography", icon: Camera, slug: "photography" },
-  { name: "Video", icon: Film, slug: "video" },
-  { name: "Animation", icon: Layers, slug: "animation" },
-  { name: "Writing", icon: PenTool, slug: "writing" },
-  { name: "Fashion", icon: Scissors, slug: "fashion" },
-  { name: "Music", icon: Music, slug: "music" },
-  { name: "Development", icon: Code, slug: "development" },
+const howItWorksSteps = [
+  {
+    step: "01",
+    title: "Create Your Account",
+    desc: "Start with our guided onboarding flow as a vetted creative or hiring client.",
+    icon: UserPlus,
+  },
+  {
+    step: "02",
+    title: "Complete Verification",
+    desc: "Submit your portfolio, past work, and government ID for Super Admin vetting.",
+    icon: FileCheck,
+  },
+  {
+    step: "03",
+    title: "Build Your Profile",
+    desc: "Publish your studio showcase and unlock a live scannable ZĒ verification pass.",
+    icon: QrCode,
+  },
+  {
+    step: "04",
+    title: "Discover Opportunities",
+    desc: "Connect directly with visionary brands, studio retainers, and curated roles.",
+    icon: Compass,
+  },
 ];
 
 export default function HomePage() {
   const router = useRouter();
   const { openWizard } = useOnboardingStore();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [category, setCategory] = useState("all");
-  const [location, setLocation] = useState("");
-  const [remoteOnly, setRemoteOnly] = useState(false);
-  const [savedJobs, setSavedJobs] = useState<Record<string, boolean>>({});
 
-  const [featuredJobs, setFeaturedJobs] = useState<any[]>([]);
-  const [featuredCreatives, setFeaturedCreatives] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [locationQuery, setLocationQuery] = useState("");
+
+  const [featuredJobs, setFeaturedJobs] = useState<OpportunityRowJob[]>([]);
+  const [featuredCreatives, setFeaturedCreatives] = useState<CreativeCardData[]>([]);
+  const [liveStats, setLiveStats] = useState<{
+    jobsTotal: number | null;
+    creativesCount: number | null;
+    categoriesCount: number | null;
+  }>({
+    jobsTotal: null,
+    creativesCount: null,
+    categoriesCount: null,
+  });
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   useEffect(() => {
-    async function loadLiveContent() {
+    async function loadLiveMarketplace() {
       setIsLoadingData(true);
       try {
-        const [jobsRes, creativesRes] = await Promise.allSettled([
-          publicApi.getJobs({ page_size: 4 }),
-          publicApi.getCreatives({ page_size: 6 }),
+        const [jobsRes, creativesRes, catsRes] = await Promise.allSettled([
+          publicApi.getJobs({ per_page: 5 }),
+          publicApi.getCreatives({ per_page: 6 }),
+          publicApi.getCategories(),
         ]);
 
-        if (jobsRes.status === "fulfilled" && Array.isArray(jobsRes.value.data?.items)) {
-          setFeaturedJobs(jobsRes.value.data.items.slice(0, 4));
+        let jobsTotal: number | null = null;
+        let creativesCount: number | null = null;
+        let categoriesCount: number | null = null;
+
+        if (jobsRes.status === "fulfilled") {
+          const items = Array.isArray(jobsRes.value.data?.items)
+            ? jobsRes.value.data.items
+            : [];
+          setFeaturedJobs(items.slice(0, 5));
+          if (typeof jobsRes.value.data?.total === "number") {
+            jobsTotal = jobsRes.value.data.total;
+          } else {
+            jobsTotal = items.length;
+          }
         }
-        if (creativesRes.status === "fulfilled" && Array.isArray(creativesRes.value.data?.items)) {
-          setFeaturedCreatives(creativesRes.value.data.items.slice(0, 6));
+
+        if (creativesRes.status === "fulfilled") {
+          const items = Array.isArray(creativesRes.value.data?.items)
+            ? creativesRes.value.data.items
+            : [];
+          setFeaturedCreatives(items.slice(0, 6).map(mapApiCreativeToCard));
+          creativesCount = items.length;
         }
+
+        if (catsRes.status === "fulfilled") {
+          const cats = Array.isArray(catsRes.value.data) ? catsRes.value.data : [];
+          categoriesCount = cats.length;
+        }
+
+        setLiveStats({
+          jobsTotal,
+          creativesCount,
+          categoriesCount,
+        });
       } catch {
-        // Keep empty arrays when no live items exist
+        // Keep clean empty states when offline or empty
       } finally {
         setIsLoadingData(false);
       }
     }
 
-    loadLiveContent();
+    loadLiveMarketplace();
   }, []);
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
-    if (searchQuery) params.set("search", searchQuery);
-    if (category && category !== "all") params.set("category", category);
-    if (location) params.set("location", location);
-    if (remoteOnly) params.set("remote", "true");
-    router.push(`/jobs?${params.toString()}`);
+    if (searchQuery.trim()) params.set("search", searchQuery.trim());
+    if (locationQuery.trim()) params.set("location", locationQuery.trim());
+    const qs = params.toString();
+    router.push(qs ? `/jobs?${qs}` : "/jobs");
   };
 
-  const toggleSaveJob = (id: string) => {
-    setSavedJobs((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  const heroJob = featuredJobs.length > 0 ? featuredJobs[0] : null;
+  const hasVerifiedCounts =
+    (liveStats.jobsTotal ?? 0) > 0 || (liveStats.creativesCount ?? 0) > 0;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+    <div className="min-h-screen flex flex-col ambient-mesh-bg text-[#171526] relative overflow-x-hidden">
+      {/* Ambient Lavender Orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
+        <div className="blob-1 absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#EAE1FF]/60 blur-3xl" />
+        <div className="blob-2 absolute top-1/3 -right-32 w-[28rem] h-[28rem] rounded-full bg-[#9B55FF]/10 blur-3xl" />
+      </div>
+
       <Navbar />
 
-      <main className="flex-1 pt-24 pb-20 overflow-hidden">
+      <main className="relative z-10 flex-1 pt-28 sm:pt-32 pb-20">
         {/* ─── HERO SECTION ─────────────────────────────────────────────────── */}
-        <section className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto pt-6 pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
-            {/* Left Column (Content & Search) */}
-            <div className="lg:col-span-7 z-10">
-              {/* Badge */}
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F8E7F0] border border-[#EEEAF5] text-[#7957F5] text-[11px] font-bold tracking-wider uppercase mb-6">
-                CREATIVE JOBS. REAL OPPORTUNITIES.
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 sm:pb-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+            {/* Left Column: Editorial Headline + Search */}
+            <MotionSection className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass-pill text-[#7952F5] text-[11px] font-bold uppercase tracking-[0.14em] mb-6 shadow-sm">
+                <Sparkles className="w-3.5 h-3.5" />
+                AFRICA&apos;S CREATIVE TALENT HUB
               </div>
 
-              {/* Title */}
-              <h1 className="text-5xl sm:text-6xl xl:text-[68px] font-light text-[#171526] tracking-tight leading-[1.08] mb-6">
-                Your next <br />
-                <span className="font-normal">creative chapter</span> <br />
-                <span className="font-normal">starts here.</span>
+              <h1 className="text-4xl sm:text-5xl xl:text-[62px] font-extrabold text-[#171526] tracking-tight leading-[1.06] mb-6">
+                Where Exceptional Creatives Meet Extraordinary{" "}
+                <span className="gradient-text-violet">Opportunities.</span>
               </h1>
 
-              {/* Subtitle */}
-              <p className="text-base sm:text-lg text-[#777386] font-normal leading-relaxed max-w-xl mb-9">
-                Discover inspiring opportunities, connect with ambitious brands, and
-                turn your creative skills into meaningful work.
+              <p className="text-base sm:text-lg text-[#77738D] leading-relaxed max-w-xl mb-8">
+                Discover exceptional creative talent, explore opportunities and
+                build meaningful professional connections.
               </p>
 
-              {/* Unified Search Bar */}
+              {/* Hero CTAs */}
+              <div className="flex flex-wrap items-center gap-3.5 mb-8">
+                <Link href="/jobs">
+                  <Button variant="navy" size="lg">
+                    Explore Opportunities <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="lg"
+                  onClick={() => openWizard()}
+                >
+                  Join ZĒ
+                </Button>
+              </div>
+
+              {/* Floating Translucent Search Container */}
               <form
-                onSubmit={handleSearch}
-                className="bg-white rounded-full border border-[#EEEAF5] shadow-[0_8px_30px_rgb(0,0,0,0.06)] p-2 flex flex-col md:flex-row items-center gap-2 md:gap-0 max-w-2xl mb-5"
+                onSubmit={handleHeroSearch}
+                className="glass-panel-strong rounded-3xl sm:rounded-full p-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-2xl"
               >
-                {/* Keyword Input */}
-                <div className="flex items-center gap-2.5 px-4 py-2 flex-1 w-full md:w-auto">
-                  <Search className="w-4 h-4 text-[#777386]" />
+                <div className="flex items-center gap-2.5 px-4 py-2.5 flex-1">
+                  <Search className="w-4 h-4 text-[#7952F5] shrink-0" />
                   <input
                     type="text"
-                    placeholder="Job title, skill or keyword"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full text-sm text-[#171526] placeholder-[#777386]/70 outline-none bg-transparent"
+                    placeholder="Role, creative skill, or studio..."
+                    className="w-full text-sm text-[#171526] placeholder-[#77738D]/75 bg-transparent outline-none"
                   />
                 </div>
 
-                <div className="hidden md:block w-px h-6 bg-[#EEEAF5]" />
+                <div className="hidden sm:block w-px h-7 bg-[#EAE1FF]" />
 
-                {/* Category Select */}
-                <div className="flex items-center gap-2 px-3 py-2 w-full md:w-auto">
-                  <Layers className="w-4 h-4 text-[#777386]" />
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="text-sm text-[#171526] outline-none bg-transparent cursor-pointer"
-                  >
-                    <option value="all">All categories</option>
-                    <option value="design">Design</option>
-                    <option value="video">Video</option>
-                    <option value="photography">Photography</option>
-                    <option value="development">Development</option>
-                  </select>
-                </div>
-
-                <div className="hidden md:block w-px h-6 bg-[#EEEAF5]" />
-
-                {/* Location Input */}
-                <div className="flex items-center gap-2 px-3 py-2 w-full md:w-auto">
-                  <MapPin className="w-4 h-4 text-[#777386]" />
+                <div className="flex items-center gap-2 px-4 py-2.5 sm:w-44">
+                  <MapPin className="w-4 h-4 text-[#7952F5] shrink-0" />
                   <input
                     type="text"
+                    value={locationQuery}
+                    onChange={(e) => setLocationQuery(e.target.value)}
                     placeholder="Location"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    className="w-24 text-sm text-[#171526] placeholder-[#777386]/70 outline-none bg-transparent"
+                    className="w-full text-sm text-[#171526] placeholder-[#77738D]/75 bg-transparent outline-none"
                   />
                 </div>
 
-                <div className="hidden md:block w-px h-6 bg-[#EEEAF5]" />
-
-                {/* Remote Only Toggle */}
-                <div className="flex items-center gap-2 px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => setRemoteOnly(!remoteOnly)}
-                    className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-                      remoteOnly ? "bg-[#7957F5] border-[#7957F5]" : "border-[#777386]"
-                    }`}
-                  >
-                    {remoteOnly && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
-                  </button>
-                  <span className="text-xs text-[#777386] whitespace-nowrap">Remote only</span>
-                </div>
-
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  className="w-full md:w-auto inline-flex items-center justify-center gap-1.5 px-6 py-3 rounded-full bg-[#171526] text-white text-sm font-medium hover:bg-black transition-all shadow-sm whitespace-nowrap"
-                >
-                  Explore jobs ➔
-                </button>
+                <Button type="submit" variant="primary" size="md" className="shrink-0">
+                  Search <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
               </form>
 
-              {/* Discipline Pills */}
-              <div className="flex flex-wrap items-center gap-2 mb-6">
-                {disciplinePills.map((pill) => {
-                  const Icon = pill.icon;
+              <div className="mt-6 flex flex-wrap items-center gap-4 text-xs font-medium text-[#77738D]">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[#7952F5]" />
+                  Manually vetted creatives &amp; clients
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4 text-[#7952F5]" />
+                  Scannable ZĒ verified member passes
+                </span>
+              </div>
+            </MotionSection>
+
+            {/* Right Column: Sculptural 3D Floral Visual + Floating Translucent Stats Panel */}
+            <MotionSection delay={0.1} className="lg:col-span-5 relative flex justify-center">
+              <div className="relative w-full max-w-[490px]">
+                <div className="glass-panel p-3 sm:p-4 rounded-[2rem] shadow-[0_24px_64px_rgba(100,75,160,0.16)]">
+                  <div className="relative aspect-[4/4.2] w-full rounded-[1.5rem] overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
+                    <img
+                      src="/images/hero-sculpture.jpg"
+                      alt="Sculptural 3D floral art in lavender and violet"
+                      className="w-full h-full object-cover scale-[1.03] hover:scale-105 transition-transform duration-700"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#171526]/20 via-transparent to-transparent" />
+                  </div>
+                </div>
+
+                {/* Floating Top-Right Verification Pill */}
+                <div className="hidden sm:flex glass-panel-strong rounded-2xl px-4 py-2.5 items-center gap-2.5 absolute -top-4 -right-3 animate-float">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white flex items-center justify-center shadow-sm">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-extrabold text-[#171526]">
+                      Super Admin Vetted
+                    </p>
+                    <p className="text-[10px] text-[#77738D]">
+                      Identity &amp; portfolio verified
+                    </p>
+                  </div>
+                </div>
+
+                {/* Floating Translucent Statistics / Live Network Panel (Strict Verified DB Data Only) */}
+                <div className="glass-panel-strong rounded-2xl p-4 sm:p-5 sm:absolute sm:-bottom-6 sm:-left-6 sm:right-8 mt-4 sm:mt-0">
+                  {hasVerifiedCounts ? (
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                          Live Roles
+                        </p>
+                        <p className="text-xl sm:text-2xl font-extrabold text-[#7952F5] mt-0.5">
+                          {liveStats.jobsTotal ?? 0}
+                        </p>
+                      </div>
+                      <div className="border-x border-[#EAE1FF]">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                          Creatives
+                        </p>
+                        <p className="text-xl sm:text-2xl font-extrabold text-[#171526] mt-0.5">
+                          {liveStats.creativesCount ?? 0}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                          Disciplines
+                        </p>
+                        <p className="text-xl sm:text-2xl font-extrabold text-[#171526] mt-0.5">
+                          {liveStats.categoriesCount ?? 0}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#7952F5]">
+                          ZĒ | CREATIVES STUDIO
+                        </p>
+                        <p className="text-xs sm:text-sm font-extrabold text-[#171526] mt-0.5">
+                          Curated Creative Roster &amp; Hiring Hub
+                        </p>
+                        <p className="text-[11px] text-[#77738D] mt-0.5">
+                          {liveStats.categoriesCount && liveStats.categoriesCount > 0
+                            ? `${liveStats.categoriesCount} active creative disciplines • Live KYC vetting`
+                            : "Live KYC vetting • Verified member passes"}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openWizard()}
+                        className="shrink-0"
+                      >
+                        Get Started
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </MotionSection>
+          </div>
+        </section>
+
+        {/* ─── CREATIVE & CLIENT GLASS FEATURE PANELS ───────────────────────── */}
+        <section
+          id="for-clients"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14"
+        >
+          <MotionSection className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
+            {/* For Creatives */}
+            <GlassCard
+              interactive
+              className="relative overflow-hidden p-8 sm:p-10 min-h-[340px] flex flex-col justify-between"
+            >
+              <div className="absolute inset-0 z-0">
+                <img
+                  src="/images/job_ribbons.jpg"
+                  alt="Creative visual showcase"
+                  className="w-full h-full object-cover opacity-20"
+                />
+                <div className="absolute inset-0 bg-gradient-to-br from-[#F4F0FF]/95 via-white/85 to-[#EAE1FF]/80" />
+              </div>
+
+              <div className="relative z-10">
+                <Badge variant="secondary" className="mb-4 gap-1.5">
+                  <Palette className="w-3.5 h-3.5" /> For Creatives
+                </Badge>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#171526] tracking-tight mb-3">
+                  Build. Showcase. Grow.
+                </h2>
+                <p className="text-sm sm:text-base text-[#77738D] leading-relaxed max-w-md">
+                  Publish curated portfolio case studies, receive a live
+                  scannable ZĒ credential QR pass, apply to vetted roles, and
+                  connect directly with visionary brands.
+                </p>
+              </div>
+
+              <div className="relative z-10 mt-8 flex flex-wrap items-center gap-3">
+                <Link href="/apply/creative">
+                  <Button variant="primary" size="md">
+                    Join as a Creative <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+                <Link
+                  href="/creatives"
+                  className="text-xs font-bold text-[#171526] hover:text-[#7952F5] px-3 py-2 transition-colors"
+                >
+                  View Directory ➔
+                </Link>
+              </div>
+            </GlassCard>
+
+            {/* For Clients */}
+            <GlassCard
+              interactive
+              className="relative overflow-hidden p-8 sm:p-10 min-h-[340px] flex flex-col justify-between"
+            >
+              <div className="absolute inset-0 z-0">
+                <img
+                  src="/images/job_camera.jpg"
+                  alt="Creative studio production"
+                  className="w-full h-full object-cover opacity-20"
+                />
+                <div className="absolute inset-0 bg-gradient-to-br from-white/92 via-[#F4F0FF]/88 to-[#EAE1FF]/85" />
+              </div>
+
+              <div className="relative z-10">
+                <Badge variant="glass" className="mb-4 gap-1.5 text-[#7952F5]">
+                  <Building2 className="w-3.5 h-3.5" /> For Clients
+                </Badge>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#171526] tracking-tight mb-3">
+                  Find Top Creative Talent.
+                </h2>
+                <p className="text-sm sm:text-base text-[#77738D] leading-relaxed max-w-md">
+                  Discover ID-verified and portfolio-vetted creatives, publish
+                  full-time or project opportunities, manage structured
+                  applicant pipelines, and assemble standout teams.
+                </p>
+              </div>
+
+              <div className="relative z-10 mt-8 flex flex-wrap items-center gap-3">
+                <Link href="/apply/client">
+                  <Button variant="navy" size="md">
+                    Hire Talent <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+                <Link
+                  href="/jobs"
+                  className="text-xs font-bold text-[#171526] hover:text-[#7952F5] px-3 py-2 transition-colors"
+                >
+                  Browse Roles ➔
+                </Link>
+              </div>
+            </GlassCard>
+          </MotionSection>
+        </section>
+
+        {/* ─── FEATURED OPPORTUNITIES ───────────────────────────────────────── */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <MotionSection>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7952F5] block mb-2">
+                  FEATURED OPPORTUNITIES
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#171526] tracking-tight">
+                  Curated roles from verified studios
+                </h2>
+              </div>
+              <Link
+                href="/jobs"
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-[#7952F5] hover:text-[#5F3BD9] transition-colors"
+              >
+                Explore all opportunities <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            {isLoadingData ? (
+              <div className="space-y-4">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="glass-panel rounded-3xl p-6 h-28 animate-pulse flex items-center justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-4 flex-1">
+                      <div className="w-12 h-12 rounded-2xl bg-[#EAE1FF]/80" />
+                      <div className="space-y-2 flex-1 max-w-md">
+                        <div className="h-3 w-28 bg-[#EAE1FF]/80 rounded-full" />
+                        <div className="h-5 w-64 bg-[#EAE1FF]/90 rounded-full" />
+                      </div>
+                    </div>
+                    <div className="h-9 w-32 bg-[#EAE1FF]/80 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : featuredJobs.length > 0 ? (
+              <div className="space-y-4">
+                {featuredJobs.map((job) => (
+                  <OpportunityRowCard key={job.id} job={job} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<Briefcase className="w-6 h-6" />}
+                title="No open opportunities published yet"
+                description="Verified studios and client partners publish roles here once onboarded. Apply as a Client to list your first creative brief."
+                actionLabel="Hire Talent"
+                actionHref="/apply/client"
+                secondaryLabel="Join as a Creative"
+                secondaryHref="/apply/creative"
+              />
+            )}
+          </MotionSection>
+        </section>
+
+        {/* ─── FEATURED CREATIVES DIRECTORY PREVIEW ─────────────────────────── */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <MotionSection>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7952F5] block mb-2">
+                  FEATURED CREATIVES
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#171526] tracking-tight">
+                  Portfolio-first talent roster
+                </h2>
+              </div>
+              <Link
+                href="/creatives"
+                className="inline-flex items-center gap-1.5 text-sm font-bold text-[#7952F5] hover:text-[#5F3BD9] transition-colors"
+              >
+                Explore creative directory <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            {isLoadingData ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                {[1, 2, 3].map((n) => (
+                  <div
+                    key={n}
+                    className="glass-panel rounded-3xl overflow-hidden h-96 animate-pulse"
+                  >
+                    <div className="h-48 bg-[#EAE1FF]/80" />
+                    <div className="p-6 space-y-3">
+                      <div className="h-4 w-36 bg-[#EAE1FF]/90 rounded-full" />
+                      <div className="h-3 w-48 bg-[#EAE1FF]/70 rounded-full" />
+                      <div className="h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : featuredCreatives.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                {featuredCreatives.map((creative) => (
+                  <CreativeProfileCard key={creative.id} creative={creative} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<Users className="w-6 h-6" />}
+                title="Curated Creative Roster Opening Soon"
+                description="Apply through our vetting pipeline to claim your @handle, ZĒ Creative ID, and scannable QR verification pass."
+                actionLabel="Join as a Creative"
+                onAction={() => openWizard()}
+                secondaryLabel="Explore Opportunities"
+                secondaryHref="/jobs"
+              />
+            )}
+          </MotionSection>
+        </section>
+
+        {/* ─── HOW IT WORKS (4-STEP HORIZONTAL GLASS SECTION) ───────────────── */}
+        <section
+          id="how-it-works"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16"
+        >
+          <MotionSection>
+            <GlassCard variant="tinted" className="p-8 sm:p-12">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7952F5] block mb-2">
+                    HOW IT WORKS
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[#171526] tracking-tight">
+                    From application to verified collaboration
+                  </h2>
+                </div>
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="sm"
+                  onClick={() => openWizard()}
+                >
+                  Start Guided Onboarding <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+
+              <div className="relative grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {/* Connecting Gradient Line on Desktop */}
+                <div className="hidden lg:block absolute top-8 left-[12%] right-[12%] h-0.5 bg-gradient-to-r from-[#7952F5]/20 via-[#9B55FF]/50 to-[#7952F5]/20 z-0" />
+
+                {howItWorksSteps.map((item) => {
+                  const Icon = item.icon;
                   return (
-                    <Link
-                      key={pill.name}
-                      href={`/jobs?category=${pill.slug}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-[#EEEAF5] text-xs font-medium text-[#171526] hover:border-[#7957F5] hover:text-[#7957F5] transition-all shadow-[0_2px_6px_rgba(0,0,0,0.02)]"
+                    <div
+                      key={item.step}
+                      className="relative z-10 glass-panel rounded-3xl p-6 flex flex-col justify-between"
                     >
-                      <Icon className="w-3.5 h-3.5 text-[#7957F5]" />
-                      {pill.name}
-                    </Link>
+                      <div>
+                        <div className="flex items-center justify-between mb-5">
+                          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-sm flex items-center justify-center shadow-[0_8px_20px_rgba(121,82,245,0.28)]">
+                            {item.step}
+                          </div>
+                          <div className="w-9 h-9 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] flex items-center justify-center">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                        </div>
+                        <h3 className="text-base font-extrabold text-[#171526] mb-2">
+                          {item.title}
+                        </h3>
+                        <p className="text-xs text-[#77738D] leading-relaxed">
+                          {item.desc}
+                        </p>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-
-              {/* Guided Registration CTA Row */}
-              <div className="flex flex-wrap items-center gap-3 mb-7">
-                <button
-                  type="button"
-                  onClick={() => openWizard()}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#7957F5] text-white text-sm font-semibold hover:bg-[#6844E2] transition-all shadow-sm"
-                >
-                  Sign Up / Register ➔
-                </button>
-                <Link
-                  href="/sign-in"
-                  className="inline-flex items-center gap-1.5 px-5 py-3 rounded-full bg-white border border-[#EEEAF5] text-sm font-semibold text-[#171526] hover:border-[#7957F5] hover:text-[#7957F5] transition-all"
-                >
-                  Sign In
-                </Link>
-              </div>
-
-              {/* Verified Network Trust Line */}
-              <div className="flex items-center gap-2.5 text-xs font-medium text-[#777386]">
-                <ShieldCheck className="w-4 h-4 text-[#7957F5]" />
-                <span>
-                  Vetted creative professionals & verified brand partners on{" "}
-                  <strong className="text-[#171526] font-semibold">ZE:creatives</strong>
-                </span>
-              </div>
-            </div>
-
-            {/* Right Column (3D Organic Sculpture Artwork + Dynamic or Network Card) */}
-            <div className="lg:col-span-5 relative flex justify-center lg:justify-end">
-              <div className="relative w-full max-w-[520px]">
-                {/* 3D Botanical Sculpture */}
-                <div className="relative w-full aspect-square rounded-3xl overflow-hidden shadow-[0_20px_50px_rgba(121,87,245,0.12)] border border-[#EEEAF5]/80 bg-gradient-to-tr from-[#FCFAFF] to-[#F8E7F0]/40">
-                  <img
-                    src="/images/hero-sculpture.jpg"
-                    alt="3D Iridescent Botanical Sculpture"
-                    className="w-full h-full object-cover scale-105 hover:scale-110 transition-transform duration-700 ease-out"
-                  />
-                </div>
-
-                {/* Pinned Glassmorphic Card (Live Job if available, else Network Invitation Card) */}
-                {heroJob ? (
-                  <div className="absolute top-10 right-2 sm:-right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#EEEAF5] shadow-[0_16px_36px_rgba(0,0,0,0.1)] w-64 animate-fade-in">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-5 h-5 rounded-md bg-[#7957F5] flex items-center justify-center text-white text-[10px]">
-                          ✦
-                        </div>
-                        <span className="text-xs font-bold text-[#171526] truncate">
-                          {heroJob.client_name || "Verified Client"}
-                        </span>
-                      </div>
-                      <Bookmark className="w-3.5 h-3.5 text-[#777386] hover:text-[#7957F5] cursor-pointer" />
-                    </div>
-
-                    <h3 className="text-sm font-semibold text-[#171526] mb-1 truncate">
-                      {heroJob.title}
-                    </h3>
-
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#777386] mb-2.5">
-                      <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      <span className="capitalize">
-                        {String(heroJob.employment_type || "Full-time").replace("_", " ")}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[#EEEAF5]">
-                      <span className="text-[11px] text-[#777386] flex items-center gap-1 truncate">
-                        <MapPin className="w-3 h-3" /> {heroJob.location || "Remote"}
-                      </span>
-                      <Link
-                        href={`/jobs/${heroJob.id}`}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#7957F5] text-white text-[11px] font-medium hover:bg-[#6844e3] transition-colors"
-                      >
-                        View job ➔
-                      </Link>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="absolute top-10 right-2 sm:-right-4 bg-white/95 backdrop-blur-md rounded-2xl p-4 border border-[#EEEAF5] shadow-[0_16px_36px_rgba(0,0,0,0.1)] w-64 animate-fade-in">
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className="w-5 h-5 rounded-md bg-[#7957F5] flex items-center justify-center text-white text-[10px]">
-                        ✦
-                      </div>
-                      <span className="text-xs font-bold text-[#171526]">ZE: Vetted Network</span>
-                    </div>
-                    <h3 className="text-sm font-semibold text-[#171526] mb-1">
-                      Join or Hire Creative Talent
-                    </h3>
-                    <p className="text-[11px] text-[#777386] mb-3">
-                      Sign up as a Creative or Client to publish roles and portfolios.
-                    </p>
-                    <div className="flex items-center justify-between pt-2 border-t border-[#EEEAF5]">
-                      <Link
-                        href="/apply/creative"
-                        className="text-[11px] font-semibold text-[#7957F5] hover:underline"
-                      >
-                        Join as Creative
-                      </Link>
-                      <Link
-                        href="/apply/client"
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#7957F5] text-white text-[11px] font-medium hover:bg-[#6844e3] transition-colors"
-                      >
-                        Hire Talent ➔
-                      </Link>
-                    </div>
-                  </div>
-                )}
-
-                {/* Handwritten Annotation Note */}
-                <div className="absolute -bottom-6 right-8 hidden sm:flex items-center gap-2">
-                  <span className="font-serif italic text-sm text-[#7957F5] font-medium tracking-wide">
-                    Creative talent builds better brands. ↗
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+            </GlassCard>
+          </MotionSection>
         </section>
 
-        {/* ─── FEATURED OPPORTUNITIES ──────────────────────────────────────── */}
-        <section className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-16">
-          <div className="flex items-end justify-between mb-8">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#171526] tracking-tight">
-                Featured opportunities
-              </h2>
-              <p className="text-sm text-[#777386] mt-1">
-                Verified creative positions posted by approved client organisations.
-              </p>
-            </div>
-            <Link
-              href="/jobs"
-              className="text-xs font-semibold text-[#7957F5] hover:text-[#6844e3] flex items-center gap-1 transition-colors"
-            >
-              View all jobs ➔
-            </Link>
-          </div>
+        {/* ─── FINAL CLOSING CTA SECTION ────────────────────────────────────── */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8">
+          <MotionSection>
+            <div className="relative overflow-hidden rounded-[2.25rem] p-8 sm:p-14 text-center glass-panel-strong border border-white/85 shadow-[0_24px_64px_rgba(100,75,160,0.14)]">
+              <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#9B55FF]/15 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-24 -left-20 w-72 h-72 rounded-full bg-[#EAE1FF]/80 blur-3xl" />
 
-          {featuredJobs.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {featuredJobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="group bg-white rounded-2xl border border-[#EEEAF5] overflow-hidden shadow-[0_4px_18px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_28px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col"
-                >
-                  {/* Thumbnail Art */}
-                  <div className="relative h-44 w-full overflow-hidden bg-[#F8E7F0]/30">
-                    <img
-                      src="/images/hero-sculpture.jpg"
-                      alt={job.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <button
-                      onClick={() => toggleSaveJob(job.id)}
-                      className="absolute top-3 right-3 p-2 rounded-full bg-white/90 backdrop-blur-sm shadow-sm text-[#777386] hover:text-[#7957F5] transition-colors"
-                    >
-                      <Bookmark
-                        className={`w-4 h-4 ${
-                          savedJobs[job.id] ? "fill-[#7957F5] text-[#7957F5]" : ""
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  {/* Card Body */}
-                  <div className="p-5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center gap-2 mb-2">
-                        <div className="w-5 h-5 rounded-full bg-[#E9DFFF] text-[#7957F5] flex items-center justify-center text-[10px] font-bold">
-                          {(job.client_name || "C")[0]}
-                        </div>
-                        <span className="text-xs font-medium text-[#777386] truncate">
-                          {job.client_name || "Verified Employer"}
-                        </span>
-                      </div>
-
-                      <h3 className="text-base font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors mb-3 line-clamp-1">
-                        <Link href={`/jobs/${job.id}`}>{job.title}</Link>
-                      </h3>
-
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="px-2.5 py-1 rounded-full bg-[#F8E7F0] text-[#7957F5] text-[11px] font-semibold">
-                          {job.category_name || "Creative"}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#777386] text-[11px] capitalize">
-                          {String(job.employment_type || "contract").replace("_", " ")}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-[#777386] flex items-center gap-1 mb-4">
-                        <MapPin className="w-3.5 h-3.5" />
-                        {job.location || "Remote"}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-[#EEEAF5] flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#171526]">
-                        {job.salary_min && job.salary_max
-                          ? `$${(job.salary_min / 1000).toFixed(0)}k - $${(job.salary_max / 1000).toFixed(0)}k`
-                          : "Competitive"}
-                      </span>
-                      <span className="text-[11px] text-[#777386]">
-                        {job.created_at ? new Date(job.created_at).toLocaleDateString() : "Active"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-3xl bg-white border border-[#EEEAF5] p-12 text-center shadow-sm">
-              <div className="w-12 h-12 rounded-2xl bg-[#F8E7F0] text-[#7957F5] flex items-center justify-center mx-auto mb-3">
-                <Briefcase className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-[#171526]">
-                {isLoadingData ? "Loading live opportunities..." : "No active job postings yet"}
-              </h3>
-              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
-                Approved clients and brands can publish new creative roles directly from their Client Workspace.
-              </p>
-              <div className="mt-5">
-                <Link
-                  href="/apply/client"
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-xs font-semibold hover:bg-black transition-all"
-                >
-                  Post the First Job ➔
-                </Link>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* ─── FEATURED CREATIVES ──────────────────────────────────────────── */}
-        <section className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-16">
-          <div className="flex items-end justify-between mb-8">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#171526] tracking-tight">
-                Featured creatives
-              </h2>
-              <p className="text-sm text-[#777386] mt-1">
-                Explore vetted creatives ready to bring your vision to life.
-              </p>
-            </div>
-            <Link
-              href="/creatives"
-              className="text-xs font-semibold text-[#7957F5] hover:text-[#6844e3] flex items-center gap-1 transition-colors"
-            >
-              View all creatives ➔
-            </Link>
-          </div>
-
-          {featuredCreatives.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-              {featuredCreatives.map((creative) => {
-                const fullName =
-                  `${creative.first_name || ""} ${creative.last_name || ""}`.trim() || "Creative";
-                return (
-                  <Link
-                    key={creative.id}
-                    href={`/creatives/${creative.id}`}
-                    className="group bg-white rounded-2xl border border-[#EEEAF5] p-3 text-center shadow-[0_2px_10px_rgba(0,0,0,0.02)] hover:shadow-[0_10px_24px_rgba(121,87,245,0.08)] hover:border-[#7957F5]/30 transition-all duration-300 flex flex-col items-center"
-                  >
-                    <div className="w-full aspect-square rounded-xl overflow-hidden mb-3 bg-[#E9DFFF]/50 flex items-center justify-center">
-                      {creative.avatar_url ? (
-                        <img
-                          src={creative.avatar_url}
-                          alt={fullName}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
-                      ) : (
-                        <span className="text-2xl font-extrabold text-[#7957F5]">
-                          {fullName[0]}
-                        </span>
-                      )}
-                    </div>
-
-                    <h3 className="text-sm font-bold text-[#171526] group-hover:text-[#7957F5] transition-colors line-clamp-1">
-                      {fullName}
-                    </h3>
-                    <p className="text-[11px] text-[#777386] mt-0.5 mb-1 line-clamp-1">
-                      {creative.headline || creative.category_name || "Creative Specialist"}
-                    </p>
-                    <p className="text-[10px] text-[#777386]/80 flex items-center gap-1">
-                      <MapPin className="w-2.5 h-2.5" />
-                      {creative.location || "Remote"}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-3xl bg-white border border-[#EEEAF5] p-12 text-center shadow-sm">
-              <div className="w-12 h-12 rounded-2xl bg-[#E9DFFF] text-[#7957F5] flex items-center justify-center mx-auto mb-3">
-                <Users className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-[#171526]">
-                {isLoadingData ? "Loading creative roster..." : "No creatives published yet"}
-              </h3>
-              <p className="text-xs text-[#777386] mt-1 max-w-md mx-auto">
-                Sign up or apply as a Creative to showcase your verified portfolio on the ZE:creatives roster.
-              </p>
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={() => openWizard()}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#7957F5] text-white text-xs font-semibold hover:bg-[#6844e3] transition-all"
-                >
-                  Sign Up / Register ➔
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* ─── FOR EMPLOYERS BANNER ─────────────────────────────────────────── */}
-        <section className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-12">
-          <div className="relative bg-white rounded-3xl border border-[#EEEAF5] p-8 sm:p-12 overflow-hidden shadow-[0_12px_40px_rgba(121,87,245,0.06)]">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              {/* Left Column */}
-              <div className="lg:col-span-5">
-                <span className="text-xs font-bold text-[#7957F5] uppercase tracking-wider block mb-3">
-                  FOR EMPLOYERS
-                </span>
-                <h2 className="text-3xl sm:text-4xl font-bold text-[#171526] tracking-tight leading-tight mb-4">
-                  Great work starts with the right people.
+              <div className="relative z-10 max-w-2xl mx-auto">
+                <Badge variant="secondary" className="mb-4">
+                  Join the Verified Creative Network
+                </Badge>
+                <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#171526] tracking-tight leading-tight">
+                  Ready to step into your next{" "}
+                  <span className="gradient-text-violet">extraordinary</span>{" "}
+                  chapter?
                 </h2>
-                <p className="text-sm sm:text-base text-[#777386] leading-relaxed mb-8">
-                  Reach talented creatives, get quality applicants, and bring your ideas to life — faster.
+                <p className="mt-4 text-sm sm:text-base text-[#77738D] leading-relaxed">
+                  Whether you are showcasing world-class creative work or hiring
+                  verified specialists, ZĒ | Creatives Studio brings trusted
+                  talent and ambitious teams together.
                 </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Link
-                    href="/apply/client"
-                    className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-[#171526] text-white text-sm font-medium hover:bg-black transition-all shadow-sm"
+
+                <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+                  <Button
+                    type="button"
+                    variant="navy"
+                    size="lg"
+                    onClick={() => openWizard()}
                   >
-                    Post a job ➔
+                    Join ZĒ <ArrowRight className="w-4 h-4" />
+                  </Button>
+                  <Link href="/jobs">
+                    <Button variant="glass" size="lg">
+                      Explore Opportunities
+                    </Button>
                   </Link>
-                  <Link
-                    href="/creatives"
-                    className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-white border border-[#EEEAF5] text-[#171526] text-sm font-medium hover:border-[#7957F5] hover:text-[#7957F5] transition-all"
-                  >
-                    Browse talent
-                  </Link>
-                </div>
-              </div>
-
-              {/* Center Artwork */}
-              <div className="lg:col-span-3 flex justify-center">
-                <div className="w-48 h-48 sm:w-56 sm:h-56 rounded-2xl overflow-hidden shadow-lg border border-[#EEEAF5]">
-                  <img
-                    src="/images/hero-sculpture.jpg"
-                    alt="Creative Excellence"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              </div>
-
-              {/* Right Value Points */}
-              <div className="lg:col-span-4 space-y-6">
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#F8E7F0] flex items-center justify-center shrink-0">
-                    <Target className="w-5 h-5 text-[#7957F5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#171526] mb-1">
-                      Targeted creative talent
-                    </h3>
-                    <p className="text-xs text-[#777386] leading-relaxed">
-                      Reach the right skills and styles for your project.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#F8E7F0] flex items-center justify-center shrink-0">
-                    <Zap className="w-5 h-5 text-[#7957F5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#171526] mb-1">
-                      Streamlined hiring
-                    </h3>
-                    <p className="text-xs text-[#777386] leading-relaxed">
-                      Manage applications and reviews with ease.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-[#F8E7F0] flex items-center justify-center shrink-0">
-                    <CreditCard className="w-5 h-5 text-[#7957F5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-[#171526] mb-1">
-                      Flexible pricing
-                    </h3>
-                    <p className="text-xs text-[#777386] leading-relaxed">
-                      Pay per post or choose a tailored plan.
-                    </p>
-                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* ─── HOW IT WORKS ─────────────────────────────────────────────────── */}
-        <section className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto py-16">
-          <div className="text-left mb-12">
-            <span className="text-xs font-bold text-[#7957F5] uppercase tracking-wider block mb-2">
-              HOW IT WORKS
-            </span>
-            <h2 className="text-3xl font-bold text-[#171526] tracking-tight mb-2">
-              Simple steps. Big opportunities.
-            </h2>
-            <p className="text-sm text-[#777386] max-w-2xl mb-3">
-              Get started in just a few clicks and be part of a growing community of creative talent and forward-thinking brands.
-            </p>
-            <button
-              type="button"
-              onClick={() => openWizard()}
-              className="text-xs font-semibold text-[#7957F5] hover:text-[#6844e3] flex items-center gap-1 transition-colors"
-            >
-              Get Started / Register ➔
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 relative">
-            {[
-              {
-                step: "1. Create an account",
-                desc: "Choose whether you're a creative or a client.",
-                icon: UserPlus,
-              },
-              {
-                step: "2. Find or post a job",
-                desc: "Browse opportunities or publish a listing.",
-                icon: Briefcase,
-              },
-              {
-                step: "3. Apply or review",
-                desc: "Creatives apply; clients review and connect.",
-                icon: FileCheck,
-              },
-              {
-                step: "4. Get hired",
-                desc: "Start your next creative project.",
-                icon: Award,
-              },
-            ].map((item, idx) => {
-              const Icon = item.icon;
-              return (
-                <div
-                  key={idx}
-                  className="bg-white rounded-2xl border border-[#EEEAF5] p-6 shadow-[0_2px_10px_rgba(0,0,0,0.02)] flex flex-col items-center text-center relative group hover:border-[#7957F5]/40 transition-colors"
-                >
-                  <div className="w-12 h-12 rounded-full bg-[#E9DFFF] flex items-center justify-center mb-4 text-[#7957F5] group-hover:scale-110 transition-transform">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <h3 className="text-sm font-bold text-[#171526] mb-1.5">
-                    {item.step}
-                  </h3>
-                  <p className="text-xs text-[#777386] leading-relaxed">
-                    {item.desc}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
+          </MotionSection>
         </section>
       </main>
 

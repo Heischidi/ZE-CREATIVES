@@ -217,23 +217,23 @@ export default function CreativeProfileDetailPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+    <div className="min-h-screen flex flex-col ambient-mesh-bg">
       <Navbar />
 
-      <main className="flex-1 pt-20 pb-20">
+      <main className="flex-1 pt-24 pb-20">
         {/* Cover Photo */}
-        <div className="h-64 sm:h-80 w-full relative overflow-hidden bg-zinc-900">
+        <div className="h-64 sm:h-80 w-full relative overflow-hidden bg-[#171526]">
           <img
             src={creative.cover}
             alt="Cover"
             className="w-full h-full object-cover opacity-80"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171526]/75 via-transparent to-transparent" />
         </div>
 
         {/* Profile Card Header */}
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="relative -mt-20 p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="relative -mt-20 p-8 rounded-3xl glass-panel-strong flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-end gap-6">
               {creative.avatar ? (
                 <img

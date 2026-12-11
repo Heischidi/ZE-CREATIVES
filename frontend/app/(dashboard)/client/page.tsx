@@ -38,12 +38,13 @@ import {
   Award,
   Pause,
   Play,
+  LayoutDashboard,
 } from "lucide-react";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import {
   clientProfileApi,
   jobsApi,
@@ -55,6 +56,7 @@ import {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type ClientTab =
+  | "overview"
   | "jobs"
   | "applicants"
   | "talent"
@@ -255,7 +257,7 @@ export default function ClientDashboardPage() {
   }, [mounted, isAuthenticated, user, router]);
 
   // ─── Navigation & Global States ─────────────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<ClientTab>("jobs");
+  const [activeTab, setActiveTab] = useState<ClientTab>("overview");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<{
@@ -870,6 +872,39 @@ export default function ClientDashboardPage() {
     .join("")
     .toUpperCase();
 
+  const clientMemberId = (profile?.user?.member_id || user?.member_id || null) as
+    | string
+    | null;
+  const clientUsername = (profile?.user?.username || user?.username || null) as
+    | string
+    | null;
+
+  const orgChecklist = [
+    {
+      label: "Organisation name & industry",
+      done: Boolean((orgName || profile?.organisation_name || "").trim() && (orgIndustry || profile?.industry || "").trim()),
+      action: () => setActiveTab("organisation"),
+    },
+    {
+      label: "Company overview & bio",
+      done: Boolean((orgDescription || profile?.description || "").trim()),
+      action: () => setActiveTab("organisation"),
+    },
+    {
+      label: "Website or studio URL",
+      done: Boolean((orgWebsite || profile?.website_url || "").trim()),
+      action: () => setActiveTab("organisation"),
+    },
+    {
+      label: "Published role opportunity",
+      done: jobs.length > 0,
+      action: () => openCreateJobModal(),
+    },
+  ];
+  const orgCompletionPercent = Math.round(
+    (orgChecklist.filter((c) => c.done).length / orgChecklist.length) * 100
+  );
+
   const formatSalary = (j: ClientJobItem) => {
     if (!j.is_salary_disclosed) return "Competitive";
     const cur = j.currency || "USD";
@@ -891,20 +926,83 @@ export default function ClientDashboardPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
-      <Navbar />
-
-      <main className="flex-1 pt-24 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* ─── Platform Broadcast Announcement Banner ─────────────────────── */}
+    <DashboardShell
+      title={profile?.organisation_name || "Client Hiring Workspace"}
+      subtitle={`${profile?.industry || "Creative & Technology"} • ${
+        profile?.location || "Global"
+      }${profile?.company_size ? ` • ${profile.company_size} team` : ""}`}
+      roleLabel={profile?.is_verified ? "Verified Client Org" : "Client Workspace"}
+      avatarUrl={profile?.logo_url || user?.avatar_url}
+      initials={orgInitials}
+      username={clientUsername}
+      memberId={clientMemberId}
+      activeTab={activeTab}
+      onTabChange={(id) => setActiveTab(id as ClientTab)}
+      navItems={[
+        { id: "overview", label: "Overview", icon: LayoutDashboard },
+        { id: "jobs", label: "Manage Opportunities", icon: Briefcase, badge: jobs.length },
+        { id: "applicants", label: "Review Applications", icon: Users, badge: applicants.length },
+        { id: "talent", label: "Discover Creatives", icon: Sparkles, badge: talentPool.length },
+        { id: "messages", label: "Messages & Invites", icon: MessageSquare, badge: conversations.length },
+        { id: "organisation", label: "Company Profile & Settings", icon: Building2 },
+      ]}
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={() => fetchWorkspaceData(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-white/80 hover:bg-[#F4F0FF] text-xs font-bold text-[#171526] transition-colors"
+            title="Refresh live workspace"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#7952F5] ${
+                refreshing ? "animate-spin" : ""
+              }`}
+            />
+            Sync
+          </button>
+          <Button
+            variant="glass"
+            size="sm"
+            onClick={() => setActiveTab("talent")}
+          >
+            <Search className="w-3.5 h-3.5 text-[#7952F5]" /> Discover Creatives
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={openCreateJobModal}
+          >
+            <Plus className="w-4 h-4" /> Post an Opportunity
+          </Button>
+        </>
+      }
+      sidebarFooter={
+        profile?.website_url ? (
+          <a
+            href={profile.website_url}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] hover:bg-[#EAE1FF] transition-colors"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              Company Website
+            </span>
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+          </a>
+        ) : undefined
+      }
+      banner={
+        <>
           {announcements.length > 0 && (
-            <div className="mb-6 rounded-2xl bg-gradient-to-r from-[#171526] via-[#251E42] to-[#171526] text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div className="mb-5 rounded-3xl bg-gradient-to-r from-[#171526] via-[#261E47] to-[#171526] text-white px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
               <div className="flex items-center gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#7957F5]/30 border border-[#9B7CF7]/40 flex items-center justify-center shrink-0">
-                  <Megaphone className="w-4 h-4 text-[#E9DFFF]" />
+                <span className="w-8 h-8 rounded-xl bg-[#7952F5]/30 border border-[#9B55FF]/40 flex items-center justify-center shrink-0">
+                  <Megaphone className="w-4 h-4 text-[#EAE1FF]" />
                 </span>
                 <div>
-                  <p className="text-xs font-extrabold tracking-wide text-[#E9DFFF]">
+                  <p className="text-xs font-extrabold tracking-wide text-[#EAE1FF]">
                     {announcements[0].title}
                   </p>
                   <p className="text-xs text-white/80 mt-0.5">
@@ -912,21 +1010,20 @@ export default function ClientDashboardPage() {
                   </p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-[#E9DFFF] self-start sm:self-center shrink-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-[#EAE1FF] self-start sm:self-center shrink-0">
                 Platform Notice
               </span>
             </div>
           )}
 
-          {/* ─── Action Feedback Toast ──────────────────────────────────────── */}
           {notice && (
             <div
-              className={`mb-6 p-4 rounded-2xl border flex items-center justify-between gap-4 text-xs font-semibold ${
+              className={`mb-5 p-4 rounded-2xl border flex items-center justify-between gap-4 text-xs font-semibold backdrop-blur-md ${
                 notice.type === "warning"
-                  ? "bg-amber-50 border-amber-200 text-amber-900"
+                  ? "bg-amber-50/90 border-amber-200 text-amber-900"
                   : notice.type === "info"
-                  ? "bg-[#E9DFFF]/50 border-[#7957F5]/30 text-[#171526]"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  ? "bg-[#EAE1FF]/80 border-[#7952F5]/30 text-[#171526]"
+                  : "bg-emerald-50/90 border-emerald-200 text-emerald-900"
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -941,257 +1038,288 @@ export default function ClientDashboardPage() {
               </button>
             </div>
           )}
-
-          {/* ─── Live Organisation Header Banner ────────────────────────────── */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="flex items-start sm:items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#7957F5] to-[#9B7CF7] text-white flex items-center justify-center font-extrabold text-xl shadow-md shrink-0">
-                {orgInitials}
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#171526]">
-                    {profile?.organisation_name || "Client Hiring Workspace"}
-                  </h1>
-                  {profile?.is_verified ? (
-                    <Badge variant="success" size="sm">
-                      <ShieldCheck className="w-3 h-3 mr-1 inline" />
-                      Verified Client Org
-                    </Badge>
-                  ) : (
-                    <Badge variant="subtle" size="sm">
-                      Client Workspace
-                    </Badge>
-                  )}
-                  {(profile?.user?.username || user?.username) && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                      @{profile?.user?.username || user?.username}
-                    </span>
-                  )}
-                  {(profile?.user?.member_id || user?.member_id) && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[11px] font-mono font-bold">
-                      {profile?.user?.member_id || user?.member_id}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[#777386] mt-1">
-                  {profile?.industry || "Creative & Technology"} •{" "}
-                  {profile?.location || "Global"} •{" "}
-                  {profile?.company_size
-                    ? `${profile.company_size} team members`
-                    : "Enterprise Hiring"}
-                  {profile?.website_url && (
-                    <>
-                      {" "}
-                      •{" "}
-                      <a
-                        href={profile.website_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[#7957F5] font-semibold hover:underline"
-                      >
-                        {profile.website_url.replace(/^https?:\/\//, "")} ↗
-                      </a>
-                    </>
-                  )}
-                </p>
-                {profile?.description && (
-                  <p className="text-xs text-[#777386] mt-1.5 max-w-2xl line-clamp-1">
-                    {profile.description}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                onClick={() => fetchWorkspaceData(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-[#EEEAF5] bg-[#FCFAFF] hover:bg-[#E9DFFF]/30 text-xs font-bold text-[#171526] transition-colors"
-                title="Refresh live workspace"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 text-[#7957F5] ${
-                    refreshing ? "animate-spin" : ""
-                  }`}
-                />
-                Sync
-              </button>
-              <Button
-                variant="outline"
-                size="md"
-                onClick={() => setActiveTab("talent")}
-                className="rounded-full"
-              >
-                <Search className="w-4 h-4 mr-1.5" /> Scout Vetted Talent
-              </Button>
-              <Button
-                size="md"
-                onClick={openCreateJobModal}
-                className="rounded-full shadow-md bg-[#7957F5] hover:bg-[#6844E2]"
-              >
-                <Plus className="w-4 h-4 mr-1.5" /> Post New Role
-              </Button>
-            </div>
-          </div>
-
-          {/* ─── Executive Hiring Telemetry Grid ────────────────────────────── */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
-            <div
-              onClick={() => setActiveTab("jobs")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">Active Roles</p>
-                <Briefcase className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#7957F5] mt-1.5">
-                {activeJobsCount}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                {jobs.length} total briefs created
-              </p>
-            </div>
-
-            <div
-              onClick={() => setActiveTab("applicants")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Received Applicants
-                </p>
-                <Users className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {applicants.length}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                Across all active roles
-              </p>
-            </div>
-
-            <div
-              onClick={() => {
-                setSelectedStageFilter("shortlisted");
-                setActiveTab("applicants");
-              }}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Shortlisted & Interview
-                </p>
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-              </div>
-              <p className="text-2xl font-extrabold text-emerald-600 mt-1.5">
-                {shortlistedApplicantsCount}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                {hiredOrOfferedCount} offered / hired
-              </p>
-            </div>
-
-            <div
-              onClick={() => setActiveTab("talent")}
-              className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Saved Talent Shortlist
-                </p>
-                <Bookmark className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {shortlistedIds.length}
-              </p>
-              <p className="text-[11px] text-[#777386] mt-0.5">
-                {talentPool.length} vetted creatives available
-              </p>
-            </div>
-
-            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm col-span-2 sm:col-span-1">
-              <div className="flex items-center justify-between">
-                <p className="text-xs text-[#777386] font-semibold">
-                  Total Brief Views
-                </p>
-                <Eye className="w-4 h-4 text-[#7957F5]" />
-              </div>
-              <p className="text-2xl font-extrabold text-[#171526] mt-1.5">
-                {totalJobViews}
-              </p>
-              <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                100% Pay Transparency
-              </p>
-            </div>
-          </div>
-
-          {/* ─── 5-Tab Client Workspace Navigation ──────────────────────────── */}
-          <div className="flex overflow-x-auto border-b border-[#EEEAF5] mb-8 gap-1">
-            {[
-              {
-                id: "jobs",
-                label: `Job Briefs & Roles (${jobs.length})`,
-                icon: Briefcase,
-              },
-              {
-                id: "applicants",
-                label: `Applicant Pipeline (${applicants.length})`,
-                icon: Users,
-              },
-              {
-                id: "talent",
-                label: `Scout Creative Talent (${talentPool.length})`,
-                icon: Sparkles,
-              },
-              {
-                id: "messages",
-                label: `Messages & Invites (${conversations.length})`,
-                icon: MessageSquare,
-              },
-              {
-                id: "organisation",
-                label: "Organisation Profile",
-                icon: Building2,
-              },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as ClientTab)}
-                  className={`flex items-center gap-2 pb-3.5 px-4 text-xs font-bold whitespace-nowrap transition-all border-b-2 ${
-                    isActive
-                      ? "border-[#7957F5] text-[#7957F5]"
-                      : "border-transparent text-[#777386] hover:text-[#171526]"
-                  }`}
+        </>
+      }
+    >
+      {loading ? (
+        <GlassCard className="p-16 text-center">
+          <RefreshCw className="w-7 h-7 text-[#7952F5] animate-spin mx-auto mb-3" />
+          <p className="text-sm font-bold text-[#171526]">
+            Loading Client Hiring Workspace...
+          </p>
+          <p className="text-xs text-[#77738D] mt-1">
+            Syncing live job briefs, applicant pipeline, and vetted creative directory.
+          </p>
+        </GlassCard>
+      ) : (
+        <>
+          {/* ═══════════════════════════════════════════════════════════════
+              TAB 0: OVERVIEW HIRING COMMAND CENTER
+             ═══════════════════════════════════════════════════════════════ */}
+          {activeTab === "overview" && (
+            <div className="space-y-6">
+              {/* Executive Telemetry Grid */}
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("jobs")}
+                  className="p-5 cursor-pointer"
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Active Roles
+                    </p>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#7952F5] mt-2">
+                    {activeJobsCount}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-0.5">
+                    {jobs.length} total briefs created
+                  </p>
+                </GlassCard>
 
-          {loading ? (
-            <div className="p-16 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-              <RefreshCw className="w-7 h-7 text-[#7957F5] animate-spin mx-auto mb-3" />
-              <p className="text-sm font-bold text-[#171526]">
-                Loading Client Hiring Workspace...
-              </p>
-              <p className="text-xs text-[#777386] mt-1">
-                Syncing live job briefs, applicant pipeline, and vetted creative directory.
-              </p>
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("applicants")}
+                  className="p-5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Applicants
+                    </p>
+                    <Users className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {applicants.length}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-0.5">
+                    {shortlistedApplicantsCount} shortlisted / interview
+                  </p>
+                </GlassCard>
+
+                <GlassCard
+                  interactive
+                  onClick={() => setActiveTab("talent")}
+                  className="p-5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Saved Shortlist
+                    </p>
+                    <Bookmark className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {shortlistedIds.length}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-0.5">
+                    {talentPool.length} vetted creatives available
+                  </p>
+                </GlassCard>
+
+                <GlassCard className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-bold">
+                      Total Brief Views
+                    </p>
+                    <Eye className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-[#171526] mt-2">
+                    {totalJobViews}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                    {hiredOrOfferedCount} offered / hired
+                  </p>
+                </GlassCard>
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                {/* Company Readiness + Recent Applicants */}
+                <div className="xl:col-span-7 space-y-6">
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between gap-4 mb-4">
+                      <div>
+                        <h3 className="text-sm font-extrabold text-[#171526]">
+                          Company Workspace Readiness
+                        </h3>
+                        <p className="text-xs text-[#77738D] mt-0.5">
+                          Keep your studio profile complete for top creative
+                          applicants.
+                        </p>
+                      </div>
+                      <span className="text-xl font-extrabold gradient-text-violet">
+                        {orgCompletionPercent}%
+                      </span>
+                    </div>
+
+                    <div className="h-2.5 w-full rounded-full bg-[#F4F0FF] overflow-hidden mb-5">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF] transition-all duration-500"
+                        style={{ width: `${orgCompletionPercent}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {orgChecklist.map((item) => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={item.action}
+                          className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white/75 border border-[#EAE1FF] hover:border-[#7952F5] text-left transition-colors"
+                        >
+                          <span className="text-xs font-semibold text-[#171526]">
+                            {item.label}
+                          </span>
+                          {item.done ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          ) : (
+                            <span className="text-[10px] font-bold text-[#7952F5]">
+                              Action ➔
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </GlassCard>
+
+                  {/* Recent Applicants */}
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-sm font-extrabold text-[#171526]">
+                        Recent Applicants
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("applicants")}
+                        className="text-xs font-bold text-[#7952F5] hover:underline"
+                      >
+                        Review Pipeline ({applicants.length})
+                      </button>
+                    </div>
+                    {applicants.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {applicants.slice(0, 4).map((app) => (
+                          <div
+                            key={app.id}
+                            className="p-3.5 rounded-2xl bg-white/75 border border-[#EAE1FF] flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#171526] truncate">
+                                {app.creative?.full_name || "Creative Applicant"}
+                              </p>
+                              <p className="text-[11px] text-[#77738D] truncate">
+                                Applied for {app.job_title}
+                              </p>
+                            </div>
+                            <Badge variant={stageBadgeVariant(app.status)} size="sm">
+                              {app.status.replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-6 rounded-2xl bg-[#F4F0FF]/60 border border-[#EAE1FF] text-center">
+                        <p className="text-xs text-[#77738D] mb-3">
+                          No applications received yet.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={openCreateJobModal}
+                        >
+                          Post an Opportunity
+                        </Button>
+                      </div>
+                    )}
+                  </GlassCard>
+                </div>
+
+                {/* Right Column: Active Role Briefs & Quick Actions */}
+                <div className="xl:col-span-5 space-y-6">
+                  <GlassCard variant="tinted" className="p-6">
+                    <h3 className="text-sm font-extrabold text-[#171526] mb-1">
+                      Launch a Creative Brief
+                    </h3>
+                    <p className="text-xs text-[#77738D] mb-4">
+                      Publish transparent project scopes or full-time roles to
+                      our vetted talent directory.
+                    </p>
+                    <div className="flex flex-wrap gap-2.5">
+                      <Button
+                        size="sm"
+                        variant="navy"
+                        onClick={openCreateJobModal}
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Post New Opportunity
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="glass"
+                        onClick={() => setActiveTab("talent")}
+                      >
+                        Scout Creatives
+                      </Button>
+                    </div>
+                  </GlassCard>
+
+                  <GlassCard className="p-6">
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm font-extrabold text-[#171526]">
+                        Published Briefs
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("jobs")}
+                        className="text-xs font-bold text-[#7952F5] hover:underline"
+                      >
+                        Manage All
+                      </button>
+                    </div>
+                    {jobs.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {jobs.slice(0, 3).map((j) => (
+                          <div
+                            key={j.id}
+                            className="p-3 rounded-2xl bg-white/75 border border-[#EAE1FF] flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#171526] truncate">
+                                {j.title}
+                              </p>
+                              <p className="text-[11px] text-[#77738D]">
+                                {j.applications_count || 0} applicants •{" "}
+                                {j.views_count || 0} views
+                              </p>
+                            </div>
+                            <Badge
+                              variant={
+                                j.status === "active" ? "success" : "neutral"
+                              }
+                              size="sm"
+                            >
+                              {j.status}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#77738D]">
+                        No job briefs created yet.
+                      </p>
+                    )}
+                  </GlassCard>
+                </div>
+              </div>
             </div>
-          ) : (
-            <>
-              {/* ═══════════════════════════════════════════════════════════════
-                  TAB 1: JOB BRIEFS & LIFECYCLE MANAGEMENT
-                 ═══════════════════════════════════════════════════════════════ */}
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════════
+              TAB 1: JOB BRIEFS & LIFECYCLE MANAGEMENT
+             ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "jobs" && (
                 <div className="space-y-6">
                   {/* Filters & Search Bar */}
-                  <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="p-4 rounded-2xl glass-panel flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {[
                         { id: "all", label: "All Briefs" },
@@ -1205,8 +1333,8 @@ export default function ClientDashboardPage() {
                           onClick={() => setJobStatusFilter(st.id)}
                           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
                             jobStatusFilter === st.id
-                              ? "bg-[#7957F5] text-white"
-                              : "bg-[#FCFAFF] text-[#777386] hover:text-[#171526] border border-[#EEEAF5]"
+                              ? "bg-[#7952F5] text-white"
+                              : "bg-[#FCFAFF] text-[#77738D] hover:text-[#171526] border border-[#EAE1FF]"
                           }`}
                         >
                           {st.label}
@@ -1216,19 +1344,19 @@ export default function ClientDashboardPage() {
 
                     <div className="flex items-center gap-3">
                       <div className="relative flex-1 sm:w-64">
-                        <Search className="w-3.5 h-3.5 text-[#777386] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3.5 h-3.5 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           value={jobSearchQuery}
                           onChange={(e) => setJobSearchQuery(e.target.value)}
                           placeholder="Search title, category, skills..."
-                          className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                          className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                         />
                       </div>
                       <Button
                         size="sm"
                         onClick={openCreateJobModal}
-                        className="rounded-full bg-[#7957F5] hover:bg-[#6844E2] shrink-0"
+                        className="rounded-full bg-[#7952F5] hover:bg-[#6844E2] shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5 mr-1" /> New Role
                       </Button>
@@ -1236,18 +1364,18 @@ export default function ClientDashboardPage() {
                   </div>
 
                   {filteredJobs.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <Briefcase className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <Briefcase className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h3 className="text-base font-extrabold text-[#171526]">
                         No job briefs match your current filter
                       </h3>
-                      <p className="text-xs text-[#777386] max-w-md mx-auto mt-1 mb-5">
+                      <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1 mb-5">
                         Post a new creative role with clear scope, deliverables, and transparent compensation to attract vetted creatives.
                       </p>
                       <Button
                         size="md"
                         onClick={openCreateJobModal}
-                        className="rounded-full bg-[#7957F5]"
+                        className="rounded-full bg-[#7952F5]"
                       >
                         <Plus className="w-4 h-4 mr-1.5" /> Post Your First Role
                       </Button>
@@ -1271,13 +1399,13 @@ export default function ClientDashboardPage() {
                       return (
                         <div
                           key={j.id}
-                          className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5]/40 transition-all overflow-hidden"
+                          className="rounded-3xl glass-panel hover:border-[#7952F5]/40 transition-all overflow-hidden"
                         >
                           {/* Header Row */}
-                          <div className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#EEEAF5]/70 bg-gradient-to-r from-white via-white to-[#FCFAFF]">
+                          <div className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#EAE1FF]/70 bg-gradient-to-r from-white via-white to-[#FCFAFF]">
                             <div>
                               <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                                <span className="text-xs font-bold text-[#7957F5] bg-[#E9DFFF] px-2.5 py-0.5 rounded-full">
+                                <span className="text-xs font-bold text-[#7952F5] bg-[#EAE1FF] px-2.5 py-0.5 rounded-full">
                                   {j.category || "Design & Creative"}
                                 </span>
                                 <Badge
@@ -1301,7 +1429,7 @@ export default function ClientDashboardPage() {
                                   <DollarSign className="w-3 h-3 text-emerald-600" />
                                   {formatSalary(j)}
                                 </span>
-                                <span className="text-xs text-[#777386] flex items-center gap-1">
+                                <span className="text-xs text-[#77738D] flex items-center gap-1">
                                   <MapPin className="w-3 h-3" />{" "}
                                   {j.location || "Remote"} (
                                   {(j.work_arrangement || "remote").toUpperCase()})
@@ -1310,7 +1438,7 @@ export default function ClientDashboardPage() {
                               <h3 className="text-lg font-extrabold text-[#171526]">
                                 {j.title}
                               </h3>
-                              <p className="text-xs text-[#777386] mt-0.5">
+                              <p className="text-xs text-[#77738D] mt-0.5">
                                 {(j.employment_type || "full_time")
                                   .replace("_", " ")
                                   .toUpperCase()}{" "}
@@ -1327,7 +1455,7 @@ export default function ClientDashboardPage() {
                                   setSelectedJobFilter(j.id);
                                   setActiveTab("applicants");
                                 }}
-                                className="text-xs font-bold text-[#7957F5] bg-[#E9DFFF]/60 hover:bg-[#E9DFFF] px-3.5 py-2 rounded-full transition-colors"
+                                className="text-xs font-bold text-[#7952F5] bg-[#EAE1FF]/60 hover:bg-[#EAE1FF] px-3.5 py-2 rounded-full transition-colors"
                               >
                                 {j.applications_count} Applicants →
                               </button>
@@ -1371,7 +1499,7 @@ export default function ClientDashboardPage() {
                                   onClick={() =>
                                     handleJobStatusChange(j.id, "closed")
                                   }
-                                  className="rounded-full text-[#777386]"
+                                  className="rounded-full text-[#77738D]"
                                 >
                                   Close
                                 </Button>
@@ -1392,7 +1520,7 @@ export default function ClientDashboardPage() {
                                 onClick={() =>
                                   handleDeleteJob(j.id, j.title)
                                 }
-                                className="p-2 rounded-full border border-[#EEEAF5] hover:bg-rose-50 hover:text-rose-600 text-[#777386] transition-colors"
+                                className="p-2 rounded-full border border-[#EAE1FF] hover:bg-rose-50 hover:text-rose-600 text-[#77738D] transition-colors"
                                 title="Delete job brief"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1402,11 +1530,11 @@ export default function ClientDashboardPage() {
                                 onClick={() =>
                                   setExpandedJobId(isExpanded ? null : j.id)
                                 }
-                                className="p-2 rounded-full border border-[#EEEAF5] hover:bg-[#FCFAFF] text-[#777386] transition-colors"
+                                className="p-2 rounded-full border border-[#EAE1FF] hover:bg-[#FCFAFF] text-[#77738D] transition-colors"
                                 title="Toggle details"
                               >
                                 {isExpanded ? (
-                                  <ChevronUp className="w-4 h-4 text-[#7957F5]" />
+                                  <ChevronUp className="w-4 h-4 text-[#7952F5]" />
                                 ) : (
                                   <ChevronDown className="w-4 h-4" />
                                 )}
@@ -1417,30 +1545,30 @@ export default function ClientDashboardPage() {
                           {/* Expandable Brief Details */}
                           {isExpanded && (
                             <div className="p-6 sm:p-8 space-y-6 bg-[#FCFAFF]/50">
-                              <div className="rounded-2xl p-5 bg-white border border-[#EEEAF5]">
-                                <div className="flex items-center gap-2 mb-2 text-[#7957F5]">
+                              <div className="rounded-2xl p-5 bg-white border border-[#EAE1FF]">
+                                <div className="flex items-center gap-2 mb-2 text-[#7952F5]">
                                   <FileText className="w-4 h-4" />
                                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#171526]">
                                     1. Scope, Vision & Deliverables
                                   </h4>
                                 </div>
-                                <p className="text-sm text-[#777386] leading-relaxed">
+                                <p className="text-sm text-[#77738D] leading-relaxed">
                                   {j.description ||
                                     "No scope description specified yet."}
                                 </p>
 
                                 {respList.length > 0 && (
-                                  <div className="mt-4 pt-4 border-t border-[#EEEAF5]">
+                                  <div className="mt-4 pt-4 border-t border-[#EAE1FF]">
                                     <p className="text-xs font-bold text-[#171526] mb-2">
                                       Key Responsibilities:
                                     </p>
-                                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#777386]">
+                                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#77738D]">
                                       {respList.map((resp, idx) => (
                                         <li
                                           key={idx}
                                           className="flex items-start gap-2"
                                         >
-                                          <Check className="w-3.5 h-3.5 text-[#7957F5] shrink-0 mt-0.5" />
+                                          <Check className="w-3.5 h-3.5 text-[#7952F5] shrink-0 mt-0.5" />
                                           <span>{resp}</span>
                                         </li>
                                       ))}
@@ -1450,7 +1578,7 @@ export default function ClientDashboardPage() {
                               </div>
 
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="rounded-2xl p-5 bg-white border border-[#EEEAF5]">
+                                <div className="rounded-2xl p-5 bg-white border border-[#EAE1FF]">
                                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#171526] mb-3">
                                     2. Candidate Requirements
                                   </h4>
@@ -1459,26 +1587,26 @@ export default function ClientDashboardPage() {
                                       {reqList.map((req, idx) => (
                                         <li
                                           key={idx}
-                                          className="flex items-start gap-2 text-xs text-[#777386]"
+                                          className="flex items-start gap-2 text-xs text-[#77738D]"
                                         >
-                                          <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-1.5 shrink-0" />
+                                          <span className="w-1.5 h-1.5 rounded-full bg-[#7952F5] mt-1.5 shrink-0" />
                                           <span>{req}</span>
                                         </li>
                                       ))}
                                     </ul>
                                   ) : (
-                                    <p className="text-xs text-[#777386]">
+                                    <p className="text-xs text-[#77738D]">
                                       Proven portfolio demonstrating craft mastery.
                                     </p>
                                   )}
                                 </div>
 
-                                <div className="rounded-2xl p-5 bg-white border border-[#EEEAF5]">
+                                <div className="rounded-2xl p-5 bg-white border border-[#EAE1FF]">
                                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#171526] mb-3">
                                     3. Compensation, Tools & Screening
                                   </h4>
                                   <div className="mb-4">
-                                    <span className="text-xs text-[#777386] block">
+                                    <span className="text-xs text-[#77738D] block">
                                       Disclosed Compensation:
                                     </span>
                                     <span className="text-base font-extrabold text-emerald-700">
@@ -1495,7 +1623,7 @@ export default function ClientDashboardPage() {
                                         {skillList.map((sk) => (
                                           <span
                                             key={sk}
-                                            className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-semibold text-[#171526]"
+                                            className="px-2.5 py-1 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-[11px] font-semibold text-[#171526]"
                                           >
                                             {sk}
                                           </span>
@@ -1506,11 +1634,11 @@ export default function ClientDashboardPage() {
 
                                   {j.custom_questions &&
                                     j.custom_questions.length > 0 && (
-                                      <div className="pt-3 border-t border-[#EEEAF5]">
+                                      <div className="pt-3 border-t border-[#EAE1FF]">
                                         <span className="text-xs font-bold text-[#171526] block mb-1.5">
                                           Custom Screening Questions:
                                         </span>
-                                        <ul className="space-y-1 text-xs text-[#777386]">
+                                        <ul className="space-y-1 text-xs text-[#77738D]">
                                           {j.custom_questions.map((q, idx) => (
                                             <li key={idx}>
                                               {idx + 1}. {q}
@@ -1536,7 +1664,7 @@ export default function ClientDashboardPage() {
               {activeTab === "applicants" && (
                 <div className="space-y-6">
                   {/* Pipeline Filter Controls */}
-                  <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] space-y-4">
+                  <div className="p-5 rounded-2xl glass-panel space-y-4">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="text-xs font-bold text-[#171526]">
@@ -1545,7 +1673,7 @@ export default function ClientDashboardPage() {
                         <select
                           value={selectedJobFilter}
                           onChange={(e) => setSelectedJobFilter(e.target.value)}
-                          className="rounded-full bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-2 text-xs font-semibold text-[#171526] outline-none"
+                          className="rounded-full bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-2 text-xs font-semibold text-[#171526] outline-none"
                         >
                           <option value="all">
                             All Posted Roles ({applicants.length})
@@ -1559,27 +1687,27 @@ export default function ClientDashboardPage() {
                       </div>
 
                       <div className="relative w-full md:w-64">
-                        <Search className="w-3.5 h-3.5 text-[#777386] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3.5 h-3.5 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           value={applicantSearch}
                           onChange={(e) => setApplicantSearch(e.target.value)}
                           placeholder="Search applicant name or skill..."
-                          className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                          className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                         />
                       </div>
                     </div>
 
                     {/* Stage Pills */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#EEEAF5]">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#EAE1FF]">
                       {PIPELINE_STAGES.map((st) => (
                         <button
                           key={st.value}
                           onClick={() => setSelectedStageFilter(st.value)}
                           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
                             selectedStageFilter === st.value
-                              ? "bg-[#7957F5] text-white"
-                              : "bg-[#FCFAFF] text-[#777386] hover:text-[#171526] border border-[#EEEAF5]"
+                              ? "bg-[#7952F5] text-white"
+                              : "bg-[#FCFAFF] text-[#77738D] hover:text-[#171526] border border-[#EAE1FF]"
                           }`}
                         >
                           {st.label}
@@ -1589,18 +1717,18 @@ export default function ClientDashboardPage() {
                   </div>
 
                   {filteredApplicants.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <Users className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <Users className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h3 className="text-base font-extrabold text-[#171526]">
                         No applicants in this pipeline view
                       </h3>
-                      <p className="text-xs text-[#777386] max-w-md mx-auto mt-1 mb-5">
+                      <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1 mb-5">
                         Switch stages above or scout vetted creatives directly from the directory to invite them to your open roles.
                       </p>
                       <Button
                         size="sm"
                         onClick={() => setActiveTab("talent")}
-                        className="rounded-full bg-[#7957F5]"
+                        className="rounded-full bg-[#7952F5]"
                       >
                         Scout & Invite Creatives
                       </Button>
@@ -1618,11 +1746,11 @@ export default function ClientDashboardPage() {
                         return (
                           <div
                             key={ap.id}
-                            className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5]/40 transition-all"
+                            className="p-6 rounded-3xl glass-panel hover:border-[#7952F5]/40 transition-all"
                           >
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                               <div className="flex items-start gap-4">
-                                <div className="w-14 h-14 rounded-2xl bg-[#E9DFFF] text-[#7957F5] flex items-center justify-center font-extrabold text-sm shrink-0">
+                                <div className="w-14 h-14 rounded-2xl bg-[#EAE1FF] text-[#7952F5] flex items-center justify-center font-extrabold text-sm shrink-0">
                                   {initials}
                                 </div>
                                 <div>
@@ -1650,11 +1778,11 @@ export default function ClientDashboardPage() {
                                     {cr?.headline || "Vetted Creative"} •{" "}
                                     {cr?.location || "Remote"}
                                   </p>
-                                  <p className="text-xs text-[#7957F5] font-bold mt-1">
+                                  <p className="text-xs text-[#7952F5] font-bold mt-1">
                                     Applied for: {ap.job_title}
                                   </p>
                                   {ap.cover_letter && (
-                                    <p className="text-xs text-[#777386] mt-2 max-w-2xl line-clamp-2 italic">
+                                    <p className="text-xs text-[#77738D] mt-2 max-w-2xl line-clamp-2 italic">
                                       &ldquo;{ap.cover_letter}&rdquo;
                                     </p>
                                   )}
@@ -1663,7 +1791,7 @@ export default function ClientDashboardPage() {
                                       {cr.skills.slice(0, 6).map((sk) => (
                                         <span
                                           key={sk}
-                                          className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-semibold text-[#171526]"
+                                          className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-[10px] font-semibold text-[#171526]"
                                         >
                                           {sk}
                                         </span>
@@ -1677,7 +1805,7 @@ export default function ClientDashboardPage() {
                                 <Button
                                   size="sm"
                                   onClick={() => openApplicantModal(ap)}
-                                  className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                                  className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                                 >
                                   <Eye className="w-3.5 h-3.5 mr-1" /> Review &
                                   Stage
@@ -1729,14 +1857,14 @@ export default function ClientDashboardPage() {
               {activeTab === "talent" && (
                 <div className="space-y-6">
                   {/* Talent Filter Bar */}
-                  <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="p-5 rounded-2xl glass-panel flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         onClick={() => setShowSavedShortlistOnly(false)}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
                           !showSavedShortlistOnly
-                            ? "bg-[#7957F5] text-white"
-                            : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#FCFAFF] text-[#77738D] border border-[#EAE1FF]"
                         }`}
                       >
                         All Vetted Creatives ({talentPool.length})
@@ -1745,8 +1873,8 @@ export default function ClientDashboardPage() {
                         onClick={() => setShowSavedShortlistOnly(true)}
                         className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 ${
                           showSavedShortlistOnly
-                            ? "bg-[#7957F5] text-white"
-                            : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#FCFAFF] text-[#77738D] border border-[#EAE1FF]"
                         }`}
                       >
                         <Bookmark className="w-3.5 h-3.5" />
@@ -1758,7 +1886,7 @@ export default function ClientDashboardPage() {
                         onChange={(e) =>
                           setTalentAvailabilityFilter(e.target.value)
                         }
-                        className="rounded-full bg-[#FCFAFF] border border-[#EEEAF5] px-3.5 py-1.5 text-xs font-semibold text-[#171526] outline-none"
+                        className="rounded-full bg-[#FCFAFF] border border-[#EAE1FF] px-3.5 py-1.5 text-xs font-semibold text-[#171526] outline-none"
                       >
                         <option value="all">All Availability</option>
                         <option value="available">Available Now</option>
@@ -1767,24 +1895,24 @@ export default function ClientDashboardPage() {
                     </div>
 
                     <div className="relative w-full md:w-72">
-                      <Search className="w-3.5 h-3.5 text-[#777386] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={talentSearch}
                         onChange={(e) => setTalentSearch(e.target.value)}
                         placeholder="Search by skill, tool, discipline..."
-                        className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                        className="w-full pl-9 pr-4 py-2 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                       />
                     </div>
                   </div>
 
                   {filteredTalent.length === 0 ? (
-                    <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                      <Sparkles className="w-8 h-8 text-[#7957F5] mx-auto mb-3" />
+                    <div className="p-12 rounded-3xl glass-panel text-center">
+                      <Sparkles className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
                       <h3 className="text-base font-extrabold text-[#171526]">
                         No creatives match your current filter
                       </h3>
-                      <p className="text-xs text-[#777386] mt-1">
+                      <p className="text-xs text-[#77738D] mt-1">
                         Try clearing your search or switching back to All Vetted Creatives.
                       </p>
                     </div>
@@ -1803,12 +1931,12 @@ export default function ClientDashboardPage() {
                         return (
                           <div
                             key={cr.id}
-                            className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5]/40 transition-all flex flex-col justify-between gap-5"
+                            className="p-6 rounded-3xl glass-panel hover:border-[#7952F5]/40 transition-all flex flex-col justify-between gap-5"
                           >
                             <div>
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-center gap-3.5">
-                                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#7957F5] to-[#9B7CF7] text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+                                  <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#7952F5] to-[#9B7CF7] text-white flex items-center justify-center font-extrabold text-sm shrink-0">
                                     {initials}
                                   </div>
                                   <div>
@@ -1820,11 +1948,11 @@ export default function ClientDashboardPage() {
                                         Vetted
                                       </Badge>
                                     </div>
-                                    <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
+                                    <p className="text-xs font-semibold text-[#7952F5] mt-0.5">
                                       {cr.professional_headline ||
                                         "Creative Specialist"}
                                     </p>
-                                    <p className="text-[11px] text-[#777386] mt-0.5">
+                                    <p className="text-[11px] text-[#77738D] mt-0.5">
                                       {cr.location || "Remote"} •{" "}
                                       {cr.years_experience
                                         ? `${cr.years_experience}+ yrs exp`
@@ -1843,8 +1971,8 @@ export default function ClientDashboardPage() {
                                   onClick={() => toggleShortlistCreative(cr.id)}
                                   className={`p-2 rounded-full border transition-colors ${
                                     isSaved
-                                      ? "bg-[#E9DFFF] border-[#7957F5] text-[#7957F5]"
-                                      : "bg-[#FCFAFF] border-[#EEEAF5] text-[#777386] hover:text-[#171526]"
+                                      ? "bg-[#EAE1FF] border-[#7952F5] text-[#7952F5]"
+                                      : "bg-[#FCFAFF] border-[#EAE1FF] text-[#77738D] hover:text-[#171526]"
                                   }`}
                                   title={
                                     isSaved
@@ -1857,7 +1985,7 @@ export default function ClientDashboardPage() {
                               </div>
 
                               {cr.bio && (
-                                <p className="text-xs text-[#777386] mt-3 line-clamp-2 leading-relaxed">
+                                <p className="text-xs text-[#77738D] mt-3 line-clamp-2 leading-relaxed">
                                   {cr.bio}
                                 </p>
                               )}
@@ -1867,7 +1995,7 @@ export default function ClientDashboardPage() {
                                   {skills.slice(0, 6).map((sk) => (
                                     <span
                                       key={sk}
-                                      className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-semibold text-[#171526]"
+                                      className="px-2.5 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EAE1FF] text-[10px] font-semibold text-[#171526]"
                                     >
                                       {sk}
                                     </span>
@@ -1877,7 +2005,7 @@ export default function ClientDashboardPage() {
 
                               {cr.portfolio_projects &&
                                 cr.portfolio_projects.length > 0 && (
-                                  <div className="mt-4 pt-3 border-t border-[#EEEAF5]">
+                                  <div className="mt-4 pt-3 border-t border-[#EAE1FF]">
                                     <p className="text-[11px] font-bold text-[#171526] mb-2">
                                       Featured Portfolio Work (
                                       {cr.portfolio_projects.length}):
@@ -1888,12 +2016,12 @@ export default function ClientDashboardPage() {
                                         .map((p) => (
                                           <div
                                             key={p.id}
-                                            className="p-2.5 rounded-xl bg-[#FCFAFF] border border-[#EEEAF5]"
+                                            className="p-2.5 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]"
                                           >
                                             <p className="text-xs font-bold text-[#171526] truncate">
                                               {p.title}
                                             </p>
-                                            <p className="text-[10px] text-[#777386] line-clamp-1 mt-0.5">
+                                            <p className="text-[10px] text-[#77738D] line-clamp-1 mt-0.5">
                                               {p.description}
                                             </p>
                                           </div>
@@ -1903,7 +2031,7 @@ export default function ClientDashboardPage() {
                                 )}
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEEAF5]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EAE1FF]">
                               <Link href={`/creatives/${cr.id}`}>
                                 <Button
                                   size="sm"
@@ -1934,7 +2062,7 @@ export default function ClientDashboardPage() {
                                     setInviteJobId(jobs[0]?.id || "");
                                     setInviteMessage("");
                                   }}
-                                  className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                                  className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                                 >
                                   <Send className="w-3.5 h-3.5 mr-1" /> Invite to
                                   Role
@@ -1953,10 +2081,10 @@ export default function ClientDashboardPage() {
                   TAB 4: CLIENT ↔ CREATIVE MESSAGING INBOX
                  ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "messages" && (
-                <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
+                <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
                   {/* Conversation List Sidebar */}
-                  <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EEEAF5] bg-[#FCFAFF]/60 flex flex-col">
-                    <div className="p-4 border-b border-[#EEEAF5] flex items-center justify-between">
+                  <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex flex-col">
+                    <div className="p-4 border-b border-[#EAE1FF] flex items-center justify-between">
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                         Direct Conversations ({conversations.length})
                       </h3>
@@ -1964,7 +2092,7 @@ export default function ClientDashboardPage() {
                         size="sm"
                         variant="ghost"
                         onClick={() => setActiveTab("talent")}
-                        className="text-xs text-[#7957F5]"
+                        className="text-xs text-[#7952F5]"
                       >
                         + New Thread
                       </Button>
@@ -1972,16 +2100,16 @@ export default function ClientDashboardPage() {
 
                     {conversations.length === 0 ? (
                       <div className="p-8 text-center my-auto">
-                        <MessageSquare className="w-7 h-7 text-[#7957F5] mx-auto mb-2" />
+                        <MessageSquare className="w-7 h-7 text-[#7952F5] mx-auto mb-2" />
                         <p className="text-xs font-bold text-[#171526]">
                           No active threads yet
                         </p>
-                        <p className="text-[11px] text-[#777386] mt-1">
+                        <p className="text-[11px] text-[#77738D] mt-1">
                           Click &ldquo;Message&rdquo; or &ldquo;Invite to Role&rdquo; on any applicant or creative to start a thread.
                         </p>
                       </div>
                     ) : (
-                      <div className="divide-y divide-[#EEEAF5] overflow-y-auto max-h-[460px]">
+                      <div className="divide-y divide-[#EAE1FF] overflow-y-auto max-h-[460px]">
                         {conversations.map((c) => {
                           const isSelected = activeConversationId === c.id;
                           return (
@@ -1990,7 +2118,7 @@ export default function ClientDashboardPage() {
                               onClick={() => setActiveConversationId(c.id)}
                               className={`w-full text-left p-4 transition-colors ${
                                 isSelected
-                                  ? "bg-[#E9DFFF]/50 border-l-4 border-[#7957F5]"
+                                  ? "bg-[#EAE1FF]/50 border-l-4 border-[#7952F5]"
                                   : "hover:bg-white"
                               }`}
                             >
@@ -1998,16 +2126,16 @@ export default function ClientDashboardPage() {
                                 <p className="text-xs font-extrabold text-[#171526] truncate">
                                   {c.other_participant?.name || "Creative"}
                                 </p>
-                                <span className="text-[10px] font-semibold text-[#7957F5] uppercase">
+                                <span className="text-[10px] font-semibold text-[#7952F5] uppercase">
                                   {c.other_participant?.role || "creative"}
                                 </span>
                               </div>
                               {c.subject && (
-                                <p className="text-[11px] font-bold text-[#7957F5] truncate mt-0.5">
+                                <p className="text-[11px] font-bold text-[#7952F5] truncate mt-0.5">
                                   {c.subject}
                                 </p>
                               )}
-                              <p className="text-xs text-[#777386] line-clamp-1 mt-1">
+                              <p className="text-xs text-[#77738D] line-clamp-1 mt-1">
                                 {c.last_message || "No messages yet"}
                               </p>
                             </button>
@@ -2021,14 +2149,14 @@ export default function ClientDashboardPage() {
                   <div className="lg:col-span-8 flex flex-col justify-between bg-white">
                     {activeConversationId ? (
                       <>
-                        <div className="p-4 sm:p-5 border-b border-[#EEEAF5] flex items-center justify-between bg-[#FCFAFF]/40">
+                        <div className="p-4 sm:p-5 border-b border-[#EAE1FF] flex items-center justify-between bg-[#FCFAFF]/40">
                           <div>
                             <h4 className="text-sm font-extrabold text-[#171526]">
                               {conversations.find(
                                 (c) => c.id === activeConversationId
                               )?.other_participant?.name || "Creative Thread"}
                             </h4>
-                            <p className="text-xs text-[#7957F5] font-semibold">
+                            <p className="text-xs text-[#7952F5] font-semibold">
                               {
                                 conversations.find(
                                   (c) => c.id === activeConversationId
@@ -2040,11 +2168,11 @@ export default function ClientDashboardPage() {
 
                         <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[360px]">
                           {loadingMessages ? (
-                            <p className="text-xs text-[#777386] text-center py-8">
+                            <p className="text-xs text-[#77738D] text-center py-8">
                               Loading messages...
                             </p>
                           ) : chatMessages.length === 0 ? (
-                            <p className="text-xs text-[#777386] text-center py-8">
+                            <p className="text-xs text-[#77738D] text-center py-8">
                               Start the conversation below.
                             </p>
                           ) : (
@@ -2058,8 +2186,8 @@ export default function ClientDashboardPage() {
                                 <div
                                   className={`max-w-lg rounded-2xl px-4 py-3 text-xs leading-relaxed ${
                                     m.is_me
-                                      ? "bg-[#7957F5] text-white rounded-br-none"
-                                      : "bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] rounded-bl-none"
+                                      ? "bg-[#7952F5] text-white rounded-br-none"
+                                      : "bg-[#FCFAFF] border border-[#EAE1FF] text-[#171526] rounded-bl-none"
                                   }`}
                                 >
                                   <p className="font-bold text-[10px] opacity-80 mb-1">
@@ -2074,20 +2202,20 @@ export default function ClientDashboardPage() {
 
                         <form
                           onSubmit={handleSendChatMessage}
-                          className="p-4 border-t border-[#EEEAF5] flex items-center gap-3 bg-[#FCFAFF]/40"
+                          className="p-4 border-t border-[#EAE1FF] flex items-center gap-3 bg-[#FCFAFF]/40"
                         >
                           <input
                             type="text"
                             value={messageInput}
                             onChange={(e) => setMessageInput(e.target.value)}
                             placeholder="Write a message to this creative..."
-                            className="flex-1 rounded-full bg-white border border-[#EEEAF5] px-4 py-2.5 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                            className="flex-1 rounded-full bg-white border border-[#EAE1FF] px-4 py-2.5 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                           />
                           <Button
                             type="submit"
                             size="sm"
                             disabled={sendingMessage || !messageInput.trim()}
-                            className="rounded-full bg-[#7957F5] hover:bg-[#6844E2] px-5"
+                            className="rounded-full bg-[#7952F5] hover:bg-[#6844E2] px-5"
                           >
                             <Send className="w-3.5 h-3.5 mr-1" />
                             {sendingMessage ? "Sending..." : "Send"}
@@ -2096,7 +2224,7 @@ export default function ClientDashboardPage() {
                       </>
                     ) : (
                       <div className="p-12 text-center my-auto">
-                        <MessageSquare className="w-8 h-8 text-[#7957F5] mx-auto mb-2" />
+                        <MessageSquare className="w-8 h-8 text-[#7952F5] mx-auto mb-2" />
                         <p className="text-sm font-bold text-[#171526]">
                           Select a conversation to view messages
                         </p>
@@ -2110,13 +2238,13 @@ export default function ClientDashboardPage() {
                   TAB 5: ORGANISATION PROFILE & HIRING IDENTITY
                  ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "organisation" && (
-                <div className="rounded-3xl bg-white border border-[#EEEAF5] shadow-sm p-6 sm:p-8 max-w-4xl">
-                  <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#EEEAF5]">
+                <div className="rounded-3xl glass-panel p-6 sm:p-8 max-w-4xl">
+                  <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#EAE1FF]">
                     <div>
                       <h2 className="text-lg font-extrabold text-[#171526]">
                         Organisation Profile & Brand Identity
                       </h2>
-                      <p className="text-xs text-[#777386] mt-0.5">
+                      <p className="text-xs text-[#77738D] mt-0.5">
                         This information is displayed on all your published job briefs and direct creative invitations.
                       </p>
                     </div>
@@ -2152,7 +2280,7 @@ export default function ClientDashboardPage() {
                         <select
                           value={orgSize}
                           onChange={(e) => setOrgSize(e.target.value)}
-                          className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                          className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                         >
                           <option value="1-10">1-10 employees</option>
                           <option value="11-50">11-50 employees</option>
@@ -2205,15 +2333,15 @@ export default function ClientDashboardPage() {
                         value={orgDescription}
                         onChange={(e) => setOrgDescription(e.target.value)}
                         placeholder="Describe your studio, clients, and what creatives can expect when collaborating with your team..."
-                        className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-4 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                        className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-4 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                       />
                     </div>
 
-                    <div className="pt-4 border-t border-[#EEEAF5]">
+                    <div className="pt-4 border-t border-[#EAE1FF]">
                       <h3 className="text-xs font-bold uppercase tracking-wider text-[#171526] mb-3">
                         Primary Hiring Contact &amp; Client Identity
                       </h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4 p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF]">
                         <Input
                           label="Username (@handle)"
                           value={contactUsername}
@@ -2226,7 +2354,7 @@ export default function ClientDashboardPage() {
                           <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
                             Unique Client ID
                           </label>
-                          <div className="w-full rounded-2xl bg-white border border-[#EEEAF5] px-4 py-3 text-sm font-mono font-bold text-[#7957F5]">
+                          <div className="w-full rounded-2xl glass-panel px-4 py-3 text-sm font-mono font-bold text-[#7952F5]">
                             {profile?.user?.member_id || user?.member_id || "Assigned"}
                           </div>
                         </div>
@@ -2251,11 +2379,11 @@ export default function ClientDashboardPage() {
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-4 border-t border-[#EEEAF5]">
+                    <div className="flex justify-end pt-4 border-t border-[#EAE1FF]">
                       <Button
                         type="submit"
                         disabled={savingOrg}
-                        className="rounded-full px-6 bg-[#7957F5] hover:bg-[#6844E2]"
+                        className="rounded-full px-6 bg-[#7952F5] hover:bg-[#6844E2]"
                       >
                         {savingOrg
                           ? "Saving Changes..."
@@ -2267,16 +2395,15 @@ export default function ClientDashboardPage() {
               )}
             </>
           )}
-        </div>
 
         {/* ═══════════════════════════════════════════════════════════════════
             MODAL 1: CREATE / EDIT JOB BRIEF
            ═══════════════════════════════════════════════════════════════════ */}
         {isJobModalOpen && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EEEAF5] my-8 max-h-[90vh] overflow-y-auto">
+            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2 text-[#7957F5]">
+                <div className="flex items-center gap-2 text-[#7952F5]">
                   <Briefcase className="w-5 h-5" />
                   <span className="text-xs font-bold uppercase tracking-wider">
                     {editingJobId ? "Edit Job Brief" : "New Creative Role Brief"}
@@ -2284,7 +2411,7 @@ export default function ClientDashboardPage() {
                 </div>
                 <button
                   onClick={() => setIsJobModalOpen(false)}
-                  className="text-xs font-bold text-[#777386] hover:text-[#171526]"
+                  className="text-xs font-bold text-[#77738D] hover:text-[#171526]"
                 >
                   ✕ Close
                 </button>
@@ -2295,7 +2422,7 @@ export default function ClientDashboardPage() {
                   ? "Update Role Scope & Requirements"
                   : "Post Role with Transparent Scope & Pay"}
               </h3>
-              <p className="text-xs text-[#777386] mb-6">
+              <p className="text-xs text-[#77738D] mb-6">
                 Published roles appear immediately on the Ze: Creatives marketplace and can be attached to direct talent invitations.
               </p>
 
@@ -2316,7 +2443,7 @@ export default function ClientDashboardPage() {
                     <select
                       value={jobFormCategoryId}
                       onChange={(e) => setJobFormCategoryId(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       {categories.map((cat) => (
                         <option key={cat.id} value={cat.id}>
@@ -2333,7 +2460,7 @@ export default function ClientDashboardPage() {
                     <select
                       value={jobFormExperience}
                       onChange={(e) => setJobFormExperience(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       <option value="junior">Junior (1-2 yrs)</option>
                       <option value="mid">Mid-Level (3-5 yrs)</option>
@@ -2351,7 +2478,7 @@ export default function ClientDashboardPage() {
                     <select
                       value={jobFormArrangement}
                       onChange={(e) => setJobFormArrangement(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       <option value="remote">Remote</option>
                       <option value="hybrid">Hybrid</option>
@@ -2366,7 +2493,7 @@ export default function ClientDashboardPage() {
                     <select
                       value={jobFormType}
                       onChange={(e) => setJobFormType(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       <option value="full_time">Full-Time</option>
                       <option value="contract">Contract</option>
@@ -2413,7 +2540,7 @@ export default function ClientDashboardPage() {
                     <select
                       value={jobFormCurrency}
                       onChange={(e) => setJobFormCurrency(e.target.value)}
-                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                      className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       <option value="USD">USD ($)</option>
                       <option value="EUR">EUR (€)</option>
@@ -2432,7 +2559,7 @@ export default function ClientDashboardPage() {
                     value={jobFormDescription}
                     onChange={(e) => setJobFormDescription(e.target.value)}
                     placeholder="Describe the project vision, team context, and exact creative deliverables..."
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
@@ -2445,7 +2572,7 @@ export default function ClientDashboardPage() {
                     value={jobFormResponsibilities}
                     onChange={(e) => setJobFormResponsibilities(e.target.value)}
                     placeholder="Lead design systems architecture&#10;Direct 3D motion & brand guidelines"
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
@@ -2459,7 +2586,7 @@ export default function ClientDashboardPage() {
                     value={jobFormRequirements}
                     onChange={(e) => setJobFormRequirements(e.target.value)}
                     placeholder="5+ years senior experience&#10;Exceptional typography & systems portfolio"
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
@@ -2479,7 +2606,7 @@ export default function ClientDashboardPage() {
                     value={jobFormQuestions}
                     onChange={(e) => setJobFormQuestions(e.target.value)}
                     placeholder="Share a link to your most relevant case study or reel.&#10;What is your earliest availability?"
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
@@ -2488,14 +2615,14 @@ export default function ClientDashboardPage() {
                     type="checkbox"
                     checked={jobFormPublishNow}
                     onChange={(e) => setJobFormPublishNow(e.target.checked)}
-                    className="w-4 h-4 accent-[#7957F5] rounded"
+                    className="w-4 h-4 accent-[#7952F5] rounded"
                   />
                   <span className="text-xs font-bold text-[#171526]">
                     Publish immediately to the live Ze: Creatives Job Board (uncheck to save as Draft)
                   </span>
                 </label>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EEEAF5]">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EAE1FF]">
                   <Button
                     type="button"
                     variant="ghost"
@@ -2506,7 +2633,7 @@ export default function ClientDashboardPage() {
                   <Button
                     type="submit"
                     disabled={savingJob}
-                    className="rounded-full px-6 bg-[#7957F5] hover:bg-[#6844E2]"
+                    className="rounded-full px-6 bg-[#7952F5] hover:bg-[#6844E2]"
                   >
                     {savingJob
                       ? "Saving Brief..."
@@ -2527,8 +2654,8 @@ export default function ClientDashboardPage() {
            ═══════════════════════════════════════════════════════════════════ */}
         {inspectingApplicant && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EEEAF5] my-8 max-h-[90vh] overflow-y-auto space-y-6">
-              <div className="flex items-start justify-between gap-4 border-b border-[#EEEAF5] pb-4">
+            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto space-y-6">
+              <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-xl font-extrabold text-[#171526]">
@@ -2546,28 +2673,28 @@ export default function ClientDashboardPage() {
                         .toUpperCase()}
                     </Badge>
                   </div>
-                  <p className="text-xs text-[#7957F5] font-bold mt-1">
+                  <p className="text-xs text-[#7952F5] font-bold mt-1">
                     Role: {inspectingApplicant.job_title}
                   </p>
-                  <p className="text-xs text-[#777386] mt-0.5">
+                  <p className="text-xs text-[#77738D] mt-0.5">
                     {inspectingApplicant.creative?.headline} •{" "}
                     {inspectingApplicant.creative?.location}
                   </p>
                 </div>
                 <button
                   onClick={() => setInspectingApplicant(null)}
-                  className="text-xs font-bold text-[#777386] hover:text-[#171526]"
+                  className="text-xs font-bold text-[#77738D] hover:text-[#171526]"
                 >
                   ✕ Close
                 </button>
               </div>
 
               {/* Cover Letter */}
-              <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+              <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF]">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171526] mb-1.5">
                   Candidate Cover Note
                 </h4>
-                <p className="text-xs text-[#777386] leading-relaxed">
+                <p className="text-xs text-[#77738D] leading-relaxed">
                   {inspectingApplicant.cover_letter ||
                     "No cover note submitted."}
                 </p>
@@ -2576,7 +2703,7 @@ export default function ClientDashboardPage() {
               {/* Custom Screening Answers */}
               {inspectingApplicant.custom_answers &&
                 Object.keys(inspectingApplicant.custom_answers).length > 0 && (
-                  <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] space-y-2">
+                  <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] space-y-2">
                     <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                       Screening Responses
                     </h4>
@@ -2584,7 +2711,7 @@ export default function ClientDashboardPage() {
                       ([q, ans]) => (
                         <div key={q} className="text-xs">
                           <span className="font-bold text-[#171526]">{q}: </span>
-                          <span className="text-[#777386]">{ans}</span>
+                          <span className="text-[#77738D]">{ans}</span>
                         </div>
                       )
                     )}
@@ -2604,12 +2731,12 @@ export default function ClientDashboardPage() {
                         (p) => (
                           <div
                             key={p.id}
-                            className="p-3.5 rounded-2xl border border-[#EEEAF5] bg-[#FCFAFF]"
+                            className="p-3.5 rounded-2xl border border-[#EAE1FF] bg-[#FCFAFF]"
                           >
                             <p className="text-xs font-extrabold text-[#171526]">
                               {p.title}
                             </p>
-                            <p className="text-[11px] text-[#777386] mt-1 line-clamp-2">
+                            <p className="text-[11px] text-[#77738D] mt-1 line-clamp-2">
                               {p.description}
                             </p>
                             {p.project_url && (
@@ -2617,7 +2744,7 @@ export default function ClientDashboardPage() {
                                 href={p.project_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-block text-[11px] font-bold text-[#7957F5] hover:underline mt-2"
+                                className="inline-block text-[11px] font-bold text-[#7952F5] hover:underline mt-2"
                               >
                                 Inspect Case Study ↗
                               </a>
@@ -2639,12 +2766,12 @@ export default function ClientDashboardPage() {
                   value={applicantNotesInput}
                   onChange={(e) => setApplicantNotesInput(e.target.value)}
                   placeholder="Record evaluation feedback, portfolio score, or interview availability..."
-                  className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                  className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                 />
               </div>
 
               {/* Pipeline Stage Transition Buttons */}
-              <div className="pt-4 border-t border-[#EEEAF5] space-y-3">
+              <div className="pt-4 border-t border-[#EAE1FF] space-y-3">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                   Move Candidate in Pipeline (Auto-Notifies Creative)
                 </p>
@@ -2671,10 +2798,10 @@ export default function ClientDashboardPage() {
                       }
                       className={`px-3.5 py-2 rounded-full text-xs font-bold transition-all border ${
                         inspectingApplicant.status === act.value
-                          ? "bg-[#7957F5] text-white border-[#7957F5]"
+                          ? "bg-[#7952F5] text-white border-[#7952F5]"
                           : act.value === "rejected"
                           ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
-                          : "bg-[#FCFAFF] text-[#171526] border-[#EEEAF5] hover:border-[#7957F5]"
+                          : "bg-[#FCFAFF] text-[#171526] border-[#EAE1FF] hover:border-[#7952F5]"
                       }`}
                     >
                       {act.label}
@@ -2683,7 +2810,7 @@ export default function ClientDashboardPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-3 border-t border-[#EEEAF5]">
+              <div className="flex items-center justify-between pt-3 border-t border-[#EAE1FF]">
                 {inspectingApplicant.creative?.profile_id ? (
                   <Link
                     href={`/creatives/${inspectingApplicant.creative.profile_id}`}
@@ -2707,7 +2834,7 @@ export default function ClientDashboardPage() {
                         `Application: ${inspectingApplicant.job_title}`
                       )
                     }
-                    className="rounded-full bg-[#7957F5] hover:bg-[#6844E2]"
+                    className="rounded-full bg-[#7952F5] hover:bg-[#6844E2]"
                   >
                     <MessageSquare className="w-3.5 h-3.5 mr-1" /> Message{" "}
                     {inspectingApplicant.creative.first_name}
@@ -2723,14 +2850,14 @@ export default function ClientDashboardPage() {
            ═══════════════════════════════════════════════════════════════════ */}
         {invitingCreative && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EEEAF5] space-y-5">
+            <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] space-y-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7957F5]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
                   Direct Creative Invitation
                 </span>
                 <button
                   onClick={() => setInvitingCreative(null)}
-                  className="text-xs font-bold text-[#777386]"
+                  className="text-xs font-bold text-[#77738D]"
                 >
                   ✕ Close
                 </button>
@@ -2741,7 +2868,7 @@ export default function ClientDashboardPage() {
                   Invite {invitingCreative.first_name}{" "}
                   {invitingCreative.last_name}
                 </h3>
-                <p className="text-xs text-[#777386] mt-0.5">
+                <p className="text-xs text-[#77738D] mt-0.5">
                   {invitingCreative.professional_headline}
                 </p>
               </div>
@@ -2754,7 +2881,7 @@ export default function ClientDashboardPage() {
                   <select
                     value={inviteJobId}
                     onChange={(e) => setInviteJobId(e.target.value)}
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] px-4 py-3 text-sm text-[#171526] outline-none"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                   >
                     {jobs.map((j) => (
                       <option key={j.id} value={j.id}>
@@ -2776,11 +2903,11 @@ export default function ClientDashboardPage() {
                     placeholder={`Hi ${invitingCreative.first_name}, we loved your portfolio on Ze: Creatives and would love to invite you to discuss our opening at ${
                       profile?.organisation_name || "our studio"
                     }...`}
-                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] p-3.5 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                    className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] p-3.5 text-xs text-[#171526] outline-none focus:border-[#7952F5]"
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-[#EEEAF5]">
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#EAE1FF]">
                   <Button
                     type="button"
                     variant="ghost"
@@ -2791,7 +2918,7 @@ export default function ClientDashboardPage() {
                   <Button
                     type="submit"
                     disabled={sendingInvite}
-                    className="rounded-full bg-[#7957F5] hover:bg-[#6844E2] px-6"
+                    className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] px-6"
                   >
                     <Send className="w-3.5 h-3.5 mr-1.5" />
                     {sendingInvite ? "Sending Invite..." : "Send Role Invitation"}
@@ -2801,9 +2928,6 @@ export default function ClientDashboardPage() {
             </div>
           </div>
         )}
-      </main>
-
-      <Footer />
-    </div>
+    </DashboardShell>
   );
 }

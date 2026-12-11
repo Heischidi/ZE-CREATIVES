@@ -165,21 +165,21 @@ export default function JobDetailPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
+    <div className="min-h-screen flex flex-col ambient-mesh-bg">
       <Navbar />
 
-      <main className="flex-1 pt-24 pb-20">
+      <main className="flex-1 pt-28 pb-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Breadcrumb */}
           <Link
             href="/jobs"
-            className="inline-flex items-center text-xs font-semibold text-[#777386] hover:text-[#7957F5] mb-6 transition-colors"
+            className="inline-flex items-center text-xs font-semibold text-[#77738D] hover:text-[#7952F5] mb-6 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to all jobs
+            <ArrowLeft className="w-4 h-4 mr-1.5" /> Back to all opportunities
           </Link>
 
           {/* Job Header Card */}
-          <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm mb-8">
+          <div className="p-8 rounded-3xl glass-panel-strong mb-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div>
                 <div className="flex items-center gap-2 mb-2">
@@ -242,23 +242,23 @@ export default function JobDetailPage() {
           {/* Job Content & Details */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-8">
-              <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                <div className="flex items-center gap-2 mb-3 text-[#7957F5]">
+              <div className="p-8 rounded-3xl glass-panel">
+                <div className="flex items-center gap-2 mb-3 text-[#7952F5]">
                   <Sparkles className="w-5 h-5" />
                   <h2 className="text-lg font-extrabold text-[#171526]">Role Overview & Scope</h2>
                 </div>
-                <p className="text-sm text-[#777386] leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-[#77738D] leading-relaxed whitespace-pre-line">
                   {job.description}
                 </p>
               </div>
 
               {job.responsibilities.length > 0 && (
-                <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
+                <div className="p-8 rounded-3xl glass-panel">
                   <h2 className="text-lg font-bold text-[#171526] mb-4">Key Responsibilities</h2>
                   <ul className="space-y-3">
                     {job.responsibilities.map((r: string, i: number) => (
-                      <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
+                      <li key={i} className="flex items-start text-sm text-[#77738D] leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7952F5] mt-2 mr-3 flex-shrink-0" />
                         {r}
                       </li>
                     ))}
@@ -267,12 +267,12 @@ export default function JobDetailPage() {
               )}
 
               {job.requirements.length > 0 && (
-                <div className="p-8 rounded-3xl bg-white border border-[#EEEAF5]">
+                <div className="p-8 rounded-3xl glass-panel">
                   <h2 className="text-lg font-bold text-[#171526] mb-4">Candidate Requirements</h2>
                   <ul className="space-y-3">
                     {job.requirements.map((req: string, i: number) => (
-                      <li key={i} className="flex items-start text-sm text-[#777386] leading-relaxed">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#7957F5] mt-2 mr-3 flex-shrink-0" />
+                      <li key={i} className="flex items-start text-sm text-[#77738D] leading-relaxed">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#7952F5] mt-2 mr-3 flex-shrink-0" />
                         {req}
                       </li>
                     ))}
@@ -284,13 +284,13 @@ export default function JobDetailPage() {
             {/* Sidebar */}
             <div className="space-y-6">
               {job.skills.length > 0 && (
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5]">
+                <div className="p-6 rounded-3xl glass-panel">
                   <h3 className="text-sm font-bold text-[#171526] mb-3">Required Tools & Skills</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {job.skills.map((s: string) => (
                       <span
                         key={s}
-                        className="px-3 py-1 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-xs font-medium text-[#171526]"
+                        className="px-3 py-1 rounded-full bg-white/80 border border-[#EAE1FF] text-xs font-medium text-[#171526]"
                       >
                         {s}
                       </span>
@@ -299,7 +299,7 @@ export default function JobDetailPage() {
                 </div>
               )}
 
-              <div className="p-6 rounded-3xl bg-[#FCFAFF] border border-[#EEEAF5]">
+              <div className="p-6 rounded-3xl glass-panel">
                 <div className="flex items-center gap-2 mb-2 text-[#7957F5]">
                   <Sparkles className="w-4 h-4" />
                   <span className="text-xs font-bold uppercase tracking-wider">
