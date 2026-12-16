@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
+    from sqlalchemy import text
     from app.db.session import engine, Base
     import app.models  # noqa: F401
     try:
@@ -24,6 +25,16 @@ async def lifespan(app: FastAPI):
             await conn.run_sync(Base.metadata.create_all)
     except Exception as exc:
         logger.warning(f"Database metadata create_all skipped/failed on startup: {exc}")
+
+    for ddl in (
+        "ALTER TABLE creative_applications ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)",
+        "ALTER TABLE client_applications ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)",
+    ):
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text(ddl))
+        except Exception as col_exc:
+            logger.info(f"Column migration skipped/already applied: {col_exc}")
     yield
     logger.info("Shutting down...")
 

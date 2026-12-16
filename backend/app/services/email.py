@@ -156,6 +156,7 @@ class EmailService:
         role: str,
         username: Optional[str] = None,
         member_id: Optional[str] = None,
+        has_password: bool = False,
     ) -> bool:
         safe_name = escape(first_name or "there")
         activation_url = f"{settings.frontend_url}/activate?token={raw_token}"
@@ -186,7 +187,34 @@ class EmailService:
             </div>
             """
 
-        subject = "Vetting Approved! Welcome to Zë | Creatives Studio — Activate Your Workspace"
+        if has_password:
+            subject = "Vetting Approved! Welcome to Zë | Creatives Studio — Your Workspace Is Ready"
+            action_block = f"""
+            <p>You can sign in immediately using the email &amp; password you created during registration, or click <strong>Continue with Google</strong> on the sign-in page.</p>
+            <div style="text-align:center;margin:28px 0;">
+              <a href="{sign_in_url}" style="display:inline-block;background:#171526;color:#FFFFFF;padding:14px 30px;border-radius:999px;text-decoration:none;font-weight:700;font-size:15px;">
+                Sign In to Your Workspace &rarr;
+              </a>
+            </div>
+            <p style="color:#77738D;font-size:13px;word-break:break-all;">
+              Sign-in URL: <a href="{sign_in_url}" style="color:#7952F5;">{sign_in_url}</a>
+            </p>
+            """
+        else:
+            subject = "Vetting Approved! Welcome to Zë | Creatives Studio — Activate Your Workspace"
+            action_block = f"""
+            <p>Sign in directly with <strong>Continue with Google</strong> on the sign-in page, OR click the button below to set a separate password and activate your account (link expires in 72 hours).</p>
+            <div style="text-align:center;margin:28px 0;">
+              <a href="{activation_url}" style="display:inline-block;background:#7952F5;color:#FFFFFF;padding:14px 30px;border-radius:999px;text-decoration:none;font-weight:700;font-size:15px;">
+                Activate My Account
+              </a>
+            </div>
+            <p style="color:#77738D;font-size:13px;word-break:break-all;">
+              Or paste this activation link into your browser:<br />
+              <a href="{activation_url}" style="color:#7952F5;">{activation_url}</a>
+            </p>
+            """
+
         content = f"""
         <div style="display:inline-block;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:14px;">
           Vetting Result: Approved
@@ -196,16 +224,7 @@ class EmailService:
           Your <strong>{escape(role)}</strong> application has passed our Super Admin vetting review, and your <strong>{role_label}</strong> has now been created.
         </p>
         {identity_block}
-        <p>Click the button below to set your password and activate your account (link expires in 72 hours), or <a href="{sign_in_url}" style="color:#7952F5;font-weight:600;">sign in with your verified Google account</a>.</p>
-        <div style="text-align:center;margin:28px 0;">
-          <a href="{activation_url}" style="display:inline-block;background:#7952F5;color:#FFFFFF;padding:14px 30px;border-radius:999px;text-decoration:none;font-weight:700;font-size:15px;">
-            Activate My Account
-          </a>
-        </div>
-        <p style="color:#77738D;font-size:13px;word-break:break-all;">
-          Or paste this activation link into your browser:<br />
-          <a href="{activation_url}" style="color:#7952F5;">{activation_url}</a>
-        </p>
+        {action_block}
         """
         html = self._layout(
             "Welcome to Zë | Creatives Studio",

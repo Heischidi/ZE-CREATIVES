@@ -287,22 +287,98 @@ async def google_auth(payload: GoogleAuthRequest, db: DBSession):
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, db: DBSession):
+    normalized_email = payload.email.lower().strip()
     result = await db.execute(
-        select(User).where(User.email == payload.email.lower(), User.deleted_at.is_(None))
+        select(User).where(User.email == normalized_email, User.deleted_at.is_(None))
     )
     user = result.scalar_one_or_none()
 
-    if not user or not user.hashed_password:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
+    if not user:
+        latest_creative_app = (
+            await db.execute(
+                select(CreativeApplication)
+                .where(CreativeApplication.email == normalized_email)
+                .order_by(CreativeApplication.created_at.desc())
+            )
+        ).scalars().first()
+        latest_client_app = (
+            await db.execute(
+                select(ClientApplication)
+                .where(ClientApplication.email == normalized_email)
+                .order_by(ClientApplication.created_at.desc())
+            )
+        ).scalars().first()
+
+        latest_app = None
+        if latest_creative_app and latest_client_app:
+            latest_app = (
+                latest_creative_app
+                if latest_creative_app.created_at >= latest_client_app.created_at
+                else latest_client_app
+            )
+        else:
+            latest_app = latest_creative_app or latest_client_app
+
+        if latest_app and latest_app.status in (
+            CreativeApplicationStatus.PENDING,
+            CreativeApplicationStatus.UNDER_REVIEW,
+            CreativeApplicationStatus.MORE_INFO_REQUESTED,
+        ):
+            if latest_app.hashed_password:
+                if not verify_password(payload.password, latest_app.hashed_password):
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid email or password.",
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Your password is saved! Your application is currently pending Super Admin vetting. You can browse Explore Opportunities while you wait — we'll email you as soon as you're approved.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your application is currently pending Super Admin vetting. Once approved, click 'Continue with Google' to sign in.",
+            )
+        if latest_app and latest_app.status == CreativeApplicationStatus.REJECTED:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your application was not approved. Please check your email for vetting feedback.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password.",
+        )
+
+    if not user.hashed_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This account was registered with Google and has no separate password set. Please click 'Continue with Google' above to sign in (or use your activation email link).",
+        )
     if not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
     if user.status == AccountStatus.REJECTED:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your application was not approved.")
     if user.status == AccountStatus.SUSPENDED:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account suspended. Contact support.")
     if user.status == AccountStatus.DEACTIVATED:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account deactivated.")
-    if user.status not in (AccountStatus.ACTIVE,):
+    if user.status == AccountStatus.PENDING_REVIEW:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your password is saved, and your application is currently pending Super Admin vetting. You can browse Explore Opportunities while you wait — we'll email you once approved.",
+        )
+    if user.status == AccountStatus.INVITATION_SENT:
+        user.status = AccountStatus.ACTIVE
+        user.is_email_verified = True
+        inv_res = await db.execute(
+            select(UserInvitation).where(
+                UserInvitation.user_id == user.id,
+                UserInvitation.is_used == False,
+            )
+        )
+        for inv in inv_res.scalars().all():
+            inv.is_used = True
+            inv.used_at = datetime.now(timezone.utc)
+    elif user.status != AccountStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Account not yet active. Please complete account activation.",

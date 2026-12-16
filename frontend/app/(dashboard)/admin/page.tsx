@@ -36,6 +36,7 @@ import {
   Layers,
   X,
   QrCode,
+  Trash2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -327,6 +328,13 @@ export default function AdminDashboardPage() {
   const [selectedClientProfile, setSelectedClientProfile] = useState<ClientRosterItem | null>(null);
   const [selectedJob, setSelectedJob] = useState<AdminJobItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: "user" | "creative_app" | "client_app";
+    id: string;
+    label: string;
+    email: string;
+  } | null>(null);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   // Vetting rubric & review inputs
   const [rubricScores, setRubricScores] = useState({
@@ -535,6 +543,48 @@ export default function AdminDashboardPage() {
       }
     } catch (err: any) {
       notify(err.response?.data?.detail || "Failed to update creative.", undefined, "error");
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeletingAccount(true);
+    try {
+      let res;
+      if (deleteTarget.type === "user") {
+        res = await adminApi.deleteUser(deleteTarget.id);
+        if (selectedCreativeProfile?.user_id === deleteTarget.id) {
+          setSelectedCreativeProfile(null);
+        }
+        if (selectedClientProfile?.user_id === deleteTarget.id) {
+          setSelectedClientProfile(null);
+        }
+      } else if (deleteTarget.type === "creative_app") {
+        res = await creativeApplicationApi.delete(deleteTarget.id);
+        if (selectedCreativeApp?.id === deleteTarget.id) {
+          setSelectedCreativeApp(null);
+        }
+      } else {
+        res = await clientApplicationApi.delete(deleteTarget.id);
+        if (selectedClientApp?.id === deleteTarget.id) {
+          setSelectedClientApp(null);
+        }
+      }
+      notify(
+        res.data?.message || `Deleted ${deleteTarget.label}.`,
+        undefined,
+        "warning"
+      );
+      setDeleteTarget(null);
+      await fetchAllAdminData();
+    } catch (err: any) {
+      notify(
+        err.response?.data?.detail || "Failed to delete record.",
+        undefined,
+        "error"
+      );
+    } finally {
+      setIsDeletingAccount(false);
     }
   };
 
@@ -1367,6 +1417,22 @@ export default function AdminDashboardPage() {
                           </Button>
                         </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setDeleteTarget({
+                            type: "creative_app",
+                            id: app.id,
+                            label: `${app.first_name} ${app.last_name}`.trim(),
+                            email: app.email,
+                          })
+                        }
+                        className="rounded-full text-rose-600 hover:bg-rose-50"
+                        title="Delete application"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -1514,6 +1580,22 @@ export default function AdminDashboardPage() {
                           </Button>
                         </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setDeleteTarget({
+                            type: "client_app",
+                            id: cl.id,
+                            label: cl.organisation_name || `${cl.first_name} ${cl.last_name}`.trim(),
+                            email: cl.email,
+                          })
+                        }
+                        className="rounded-full text-rose-600 hover:bg-rose-50"
+                        title="Delete client application"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -1695,6 +1777,20 @@ export default function AdminDashboardPage() {
                             Reactivate
                           </button>
                         )}
+                        <button
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: "user",
+                              id: cr.user_id,
+                              label: cr.name,
+                              email: cr.email,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
+                          title="Permanently delete creative account"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1881,6 +1977,20 @@ export default function AdminDashboardPage() {
                             Reactivate
                           </button>
                         )}
+                        <button
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: "user",
+                              id: cl.user_id,
+                              label: cl.organisation_name || cl.contact_name,
+                              email: cl.email,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
+                          title="Permanently delete client account"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -3150,6 +3260,61 @@ export default function AdminDashboardPage() {
               alt="Verification Document"
               className="max-h-[82vh] w-auto rounded-2xl shadow-2xl object-contain border border-white/10"
             />
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Deletion Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/55 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !isDeletingAccount && setDeleteTarget(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border border-[#EEEAF5]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-extrabold text-[#171526]">
+                  Permanently Delete {deleteTarget.type === "user" ? "Account" : "Application"}?
+                </h3>
+                <p className="text-xs text-[#777386] mt-0.5">
+                  <strong>{deleteTarget.label}</strong> ({deleteTarget.email})
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-[#777386] leading-relaxed mb-6">
+              {deleteTarget.type === "user"
+                ? "This will permanently remove this account, its profile, portfolio items, job postings, and linked application history from the database. That email and @username will be freed to re-register immediately."
+                : "This will permanently remove this application submission from the vetting queue so the applicant can submit a fresh registration with that email or @username."}
+            </p>
+
+            <div className="flex justify-end gap-2.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={isDeletingAccount}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                disabled={isDeletingAccount}
+                onClick={handleConfirmDelete}
+                className="rounded-full bg-rose-600 hover:bg-rose-700"
+              >
+                {isDeletingAccount ? "Deleting..." : "Permanently Delete"}
+              </Button>
+            </div>
           </div>
         </div>
       )}

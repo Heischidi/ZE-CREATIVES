@@ -57,15 +57,29 @@ export default function SignInPage() {
       {/* Main Card */}
       <div className="w-full max-w-md p-8 sm:p-10 rounded-3xl glass-panel-strong">
         <div className="text-center mb-6">
-          <h1 className="text-2xl font-extrabold text-[#171526]">Welcome to Ze: Creatives</h1>
+          <h1 className="text-2xl font-extrabold text-[#171526]">Welcome to Zë | Creatives Studio</h1>
           <p className="text-xs text-[#777386] mt-1.5">
             Approved members sign straight in — new Google accounts will be guided to our vetting application first.
           </p>
         </div>
 
         {error && (
-          <div className="p-3.5 mb-6 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
-            {error}
+          <div
+            className={`p-3.5 mb-6 rounded-2xl border text-xs font-semibold space-y-2 ${
+              error.toLowerCase().includes("pending") || error.toLowerCase().includes("vetting")
+                ? "bg-[#F4F0FF] border-[#EAE1FF] text-[#171526]"
+                : "bg-rose-50 border-rose-200 text-rose-700"
+            }`}
+          >
+            <p>{error}</p>
+            {(error.toLowerCase().includes("pending") || error.toLowerCase().includes("vetting")) && (
+              <Link
+                href="/jobs?pending=1"
+                className="inline-block text-[#7952F5] font-bold hover:underline"
+              >
+                Explore Opportunities While You Wait →
+              </Link>
+            )}
           </div>
         )}
 
@@ -148,7 +162,7 @@ export default function SignInPage() {
             Sign Up / Register →
           </Button>
           <p className="text-xs text-[#777386]">
-            New to Ze: Creatives?{" "}
+            New to Zë | Creatives Studio?{" "}
             <Link href="/apply/creative" className="font-semibold text-[#7957F5] hover:underline">
               Join as a Creative
             </Link>{" "}

@@ -150,6 +150,7 @@ export const creativeApplicationApi = {
   get: (id: string) => api.get(`/creative-applications/${id}`),
   review: (id: string, data: Record<string, unknown>) =>
     api.post(`/creative-applications/${id}/review`, data),
+  delete: (id: string) => api.delete(`/creative-applications/${id}`),
 };
 export const creativeApplicationsApi = creativeApplicationApi;
 
@@ -162,6 +163,7 @@ export const clientApplicationApi = {
   get: (id: string) => api.get(`/client-applications/${id}`),
   review: (id: string, data: Record<string, unknown>) =>
     api.post(`/client-applications/${id}/review`, data),
+  delete: (id: string) => api.delete(`/client-applications/${id}`),
 };
 export const clientApplicationsApi = clientApplicationApi;
 
@@ -176,6 +178,7 @@ export const adminApi = {
     api.post(`/admin/users/${id}/status`, data),
   resendInvitation: (id: string) =>
     api.post(`/admin/users/${id}/resend-invitation`),
+  deleteUser: (id: string) => api.delete(`/admin/users/${id}`),
   createAdmin: (data: Record<string, unknown>) =>
     api.post("/admin/admins", data),
   getAuditLogs: (params?: Record<string, unknown>) =>

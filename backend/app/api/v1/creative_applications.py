@@ -21,7 +21,7 @@ from app.core.identity import (
     generate_unique_member_id,
 )
 from app.models import CreativeApplication, CreativeProfile, CreativeProfileSkill, PortfolioProject, User, UserInvitation, AdminAuditLog
-from app.core.security import create_invitation_token, invitation_token_expiry
+from app.core.security import create_invitation_token, invitation_token_expiry, get_password_hash
 from app.core.config import settings
 from app.services.email import email_service
 
@@ -36,6 +36,7 @@ class CreativeApplicationCreate(BaseModel):
     last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     username: Optional[str] = Field(None, min_length=3, max_length=30)
+    password: Optional[str] = Field(None, min_length=8, max_length=128)
     phone: Optional[str] = None
     location: Optional[str] = None
     professional_headline: Optional[str] = Field(None, max_length=200)
@@ -102,11 +103,14 @@ async def submit_creative_application(payload: CreativeApplicationCreate, db: DB
                 detail=f"Username '@{clean_username}' is already taken. Please choose another.",
             )
 
+    hashed_pw = get_password_hash(payload.password) if payload.password else None
+
     application = CreativeApplication(
         first_name=payload.first_name.strip(),
         last_name=payload.last_name.strip(),
         email=normalized_email,
         username=clean_username,
+        hashed_password=hashed_pw,
         phone=payload.phone,
         location=payload.location,
         professional_headline=payload.professional_headline,
@@ -267,13 +271,18 @@ async def review_creative_application(
         app.rejection_reason = None
 
         existing_user = (
-            await db.execute(select(User).where(User.email == app.email.lower()))
+            await db.execute(select(User).where(User.email == app.email.lower(), User.deleted_at.is_(None)))
         ).scalar_one_or_none()
         if existing_user:
             new_user = existing_user
             if new_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
-                new_user.status = AccountStatus.INVITATION_SENT
                 new_user.role = UserRole.CREATIVE
+                if app.hashed_password:
+                    new_user.hashed_password = app.hashed_password
+                    new_user.status = AccountStatus.ACTIVE
+                    new_user.is_email_verified = True
+                elif new_user.status != AccountStatus.ACTIVE:
+                    new_user.status = AccountStatus.INVITATION_SENT
             if not new_user.username:
                 new_user.username = await ensure_unique_username(
                     db, app.username, app.first_name, app.last_name, app.email, exclude_user_id=new_user.id
@@ -289,11 +298,13 @@ async def review_creative_application(
                 email=app.email.lower(),
                 username=assigned_username,
                 member_id=assigned_member_id,
+                hashed_password=app.hashed_password,
                 first_name=app.first_name,
                 last_name=app.last_name,
                 phone=app.phone,
                 role=UserRole.CREATIVE,
-                status=AccountStatus.INVITATION_SENT,
+                status=AccountStatus.ACTIVE if app.hashed_password else AccountStatus.INVITATION_SENT,
+                is_email_verified=bool(app.hashed_password),
             )
             db.add(new_user)
             await db.flush()
@@ -379,6 +390,7 @@ async def review_creative_application(
                 "creative",
                 username=new_user.username,
                 member_id=new_user.member_id,
+                has_password=bool(new_user.hashed_password),
             )
         except Exception as exc:
             logger.warning(f"Failed to send creative approval emails: {exc}")
@@ -463,3 +475,17 @@ async def review_creative_application(
 
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action.")
+
+
+@router.delete("/{application_id}")
+async def delete_creative_application(application_id: UUID, db: DBSession, admin: AdminUser):
+    """Permanently delete a Creative application record (e.g. old/test submissions)."""
+    app_obj = await db.scalar(
+        select(CreativeApplication).where(CreativeApplication.id == application_id)
+    )
+    if not app_obj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
+    email = app_obj.email
+    await db.delete(app_obj)
+    await db.flush()
+    return {"message": f"Deleted creative application for {email}.", "deleted_id": str(application_id)}

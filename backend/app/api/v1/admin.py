@@ -7,7 +7,7 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, status, Query
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, delete
 from sqlalchemy.orm import selectinload
 from pydantic import BaseModel, EmailStr, Field
 
@@ -23,6 +23,11 @@ from app.models import (
     User, CreativeProfile, ClientProfile, Job, JobApplication,
     CreativeApplication, ClientApplication, AdminAuditLog, UserInvitation,
     Announcement, PlatformSetting, PortfolioProject, CreativeCategory,
+    PasswordResetToken, CreativeProfileCategory, CreativeProfileSkill,
+    WorkExperience, Education, PortfolioMedia, JobSkill,
+    ApplicationStatusHistory, SavedJob, Conversation, ConversationParticipant,
+    Message, Notification, Subscription, Payment, Report,
+    CommunityPost, CommunityPostLike, CommunityPostComment,
 )
 from app.services.email import email_service
 
@@ -304,6 +309,228 @@ async def resend_invitation(user_id: UUID, db: DBSession, admin: AdminUser):
     return {
         "message": f"New invitation sent to {user.email}.",
         "activation_url": f"{settings.frontend_url}/activate?token={raw_token}",
+    }
+
+
+@router.delete("/users/{user_id}")
+async def delete_user_account(
+    user_id: UUID,
+    db: DBSession,
+    admin: AdminUser,
+):
+    """
+    Permanently delete a non-super-admin user account and all dependent records,
+    freeing up its email and @username for fresh registration.
+    """
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if user.id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot delete your own admin account.",
+        )
+    if user.role == UserRole.SUPER_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Super Admin accounts cannot be deleted.",
+        )
+    if user.role == UserRole.ADMIN and admin.role != UserRole.SUPER_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a Super Admin can delete an administrator account.",
+        )
+
+    deleted_email = user.email
+    deleted_role = user.role.value
+    deleted_username = user.username
+
+    # 1. Clean up CreativeProfile + children
+    creative_profile = await db.scalar(
+        select(CreativeProfile).where(CreativeProfile.user_id == user.id)
+    )
+    if creative_profile:
+        cp_app_ids = list(
+            (
+                await db.execute(
+                    select(JobApplication.id).where(
+                        JobApplication.creative_profile_id == creative_profile.id
+                    )
+                )
+            ).scalars().all()
+        )
+        if cp_app_ids:
+            await db.execute(
+                delete(ApplicationStatusHistory).where(
+                    ApplicationStatusHistory.application_id.in_(cp_app_ids)
+                )
+            )
+            await db.execute(
+                update(Conversation)
+                .where(Conversation.job_application_id.in_(cp_app_ids))
+                .values(job_application_id=None)
+            )
+        await db.execute(
+            delete(JobApplication).where(JobApplication.creative_profile_id == creative_profile.id)
+        )
+        await db.execute(
+            delete(SavedJob).where(SavedJob.creative_profile_id == creative_profile.id)
+        )
+
+        proj_ids = list(
+            (
+                await db.execute(
+                    select(PortfolioProject.id).where(
+                        PortfolioProject.profile_id == creative_profile.id
+                    )
+                )
+            ).scalars().all()
+        )
+        if proj_ids:
+            await db.execute(delete(PortfolioMedia).where(PortfolioMedia.project_id.in_(proj_ids)))
+        await db.execute(
+            delete(PortfolioProject).where(PortfolioProject.profile_id == creative_profile.id)
+        )
+        await db.execute(
+            delete(CreativeProfileCategory).where(
+                CreativeProfileCategory.profile_id == creative_profile.id
+            )
+        )
+        await db.execute(
+            delete(CreativeProfileSkill).where(
+                CreativeProfileSkill.profile_id == creative_profile.id
+            )
+        )
+        await db.execute(
+            delete(WorkExperience).where(WorkExperience.profile_id == creative_profile.id)
+        )
+        await db.execute(delete(Education).where(Education.profile_id == creative_profile.id))
+        await db.delete(creative_profile)
+
+    # 2. Clean up ClientProfile + jobs + children
+    client_profile = await db.scalar(
+        select(ClientProfile).where(ClientProfile.user_id == user.id)
+    )
+    if client_profile:
+        job_ids = list(
+            (
+                await db.execute(select(Job.id).where(Job.client_id == client_profile.id))
+            ).scalars().all()
+        )
+        if job_ids:
+            job_app_ids = list(
+                (
+                    await db.execute(
+                        select(JobApplication.id).where(JobApplication.job_id.in_(job_ids))
+                    )
+                ).scalars().all()
+            )
+            if job_app_ids:
+                await db.execute(
+                    delete(ApplicationStatusHistory).where(
+                        ApplicationStatusHistory.application_id.in_(job_app_ids)
+                    )
+                )
+                await db.execute(
+                    update(Conversation)
+                    .where(Conversation.job_application_id.in_(job_app_ids))
+                    .values(job_application_id=None)
+                )
+            await db.execute(delete(JobApplication).where(JobApplication.job_id.in_(job_ids)))
+            await db.execute(delete(SavedJob).where(SavedJob.job_id.in_(job_ids)))
+            await db.execute(delete(JobSkill).where(JobSkill.job_id.in_(job_ids)))
+            await db.execute(
+                update(Report).where(Report.reported_job_id.in_(job_ids)).values(reported_job_id=None)
+            )
+            await db.execute(delete(Job).where(Job.id.in_(job_ids)))
+        await db.delete(client_profile)
+
+    # 3. Clean up direct User foreign-key links
+    await db.execute(delete(UserInvitation).where(UserInvitation.user_id == user.id))
+    await db.execute(
+        update(UserInvitation).where(UserInvitation.invited_by_id == user.id).values(invited_by_id=None)
+    )
+    await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
+    await db.execute(delete(Message).where(Message.sender_id == user.id))
+    await db.execute(delete(ConversationParticipant).where(ConversationParticipant.user_id == user.id))
+    await db.execute(delete(Notification).where(Notification.user_id == user.id))
+    await db.execute(delete(Payment).where(Payment.user_id == user.id))
+    await db.execute(delete(Subscription).where(Subscription.user_id == user.id))
+    await db.execute(delete(Report).where(Report.reporter_id == user.id))
+    await db.execute(
+        update(Report).where(Report.reported_user_id == user.id).values(reported_user_id=None)
+    )
+    await db.execute(
+        update(Report).where(Report.reviewed_by_id == user.id).values(reviewed_by_id=None)
+    )
+    await db.execute(delete(Announcement).where(Announcement.created_by_id == user.id))
+    await db.execute(update(Job).where(Job.moderated_by_id == user.id).values(moderated_by_id=None))
+    await db.execute(
+        update(ApplicationStatusHistory)
+        .where(ApplicationStatusHistory.changed_by_id == user.id)
+        .values(changed_by_id=None)
+    )
+    await db.execute(
+        update(PlatformSetting).where(PlatformSetting.updated_by_id == user.id).values(updated_by_id=None)
+    )
+    await db.execute(
+        update(AdminAuditLog).where(AdminAuditLog.target_user_id == user.id).values(target_user_id=None)
+    )
+    await db.execute(delete(AdminAuditLog).where(AdminAuditLog.admin_id == user.id))
+    await db.execute(
+        update(CommunityPost).where(CommunityPost.author_user_id == user.id).values(author_user_id=None)
+    )
+    await db.execute(
+        update(CommunityPostLike).where(CommunityPostLike.user_id == user.id).values(user_id=None)
+    )
+    await db.execute(
+        update(CommunityPostComment)
+        .where(CommunityPostComment.author_user_id == user.id)
+        .values(author_user_id=None)
+    )
+
+    # Clear pre-account vetting applications linked to this user or email so they can re-apply
+    await db.execute(
+        update(CreativeApplication)
+        .where(CreativeApplication.reviewed_by_id == user.id)
+        .values(reviewed_by_id=None)
+    )
+    await db.execute(
+        update(ClientApplication)
+        .where(ClientApplication.reviewed_by_id == user.id)
+        .values(reviewed_by_id=None)
+    )
+    await db.execute(
+        delete(CreativeApplication).where(
+            (CreativeApplication.provisioned_user_id == user.id)
+            | (CreativeApplication.email == deleted_email.lower())
+        )
+    )
+    await db.execute(
+        delete(ClientApplication).where(
+            (ClientApplication.provisioned_user_id == user.id)
+            | (ClientApplication.email == deleted_email.lower())
+        )
+    )
+
+    await db.delete(user)
+    await db.flush()
+
+    db.add(
+        AdminAuditLog(
+            admin_id=admin.id,
+            action=AuditAction.USER_DEACTIVATED,
+            target_user_id=None,
+            target_resource_type="user",
+            target_resource_id=str(user_id),
+            description=f"Permanently deleted {deleted_role} account {deleted_email} (@{deleted_username or 'none'}).",
+        )
+    )
+    await db.flush()
+
+    return {
+        "message": f"Permanently deleted account {deleted_email} and freed its email/username for re-registration.",
+        "deleted_user_id": str(user_id),
     }
 
 

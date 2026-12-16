@@ -16,6 +16,9 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
+  Lock,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -65,6 +68,8 @@ export default function CreativeApplicationPage() {
     lastName: "",
     email: "",
     username: "",
+    password: "",
+    confirmPassword: "",
     phone: "",
     location: "",
     headline: "",
@@ -96,6 +101,7 @@ export default function CreativeApplicationPage() {
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [usernameStatus, setUsernameStatus] = useState<{
@@ -297,6 +303,27 @@ export default function CreativeApplicationPage() {
         );
         return false;
       }
+      if (!googleVerified) {
+        if (!formData.password || formData.password.length < 8) {
+          setError(
+            "Please create a password (at least 8 characters) so you can log in once approved."
+          );
+          return false;
+        }
+        if (formData.password !== formData.confirmPassword) {
+          setError("Password and Confirm Password do not match.");
+          return false;
+        }
+      } else if (formData.password) {
+        if (formData.password.length < 8) {
+          setError("Your password must be at least 8 characters.");
+          return false;
+        }
+        if (formData.password !== formData.confirmPassword) {
+          setError("Password and Confirm Password do not match.");
+          return false;
+        }
+      }
     }
 
     if (step === 2) {
@@ -419,6 +446,7 @@ export default function CreativeApplicationPage() {
         last_name: formData.lastName,
         email: formData.email,
         username: cleanUsername,
+        password: formData.password || undefined,
         phone: formData.phone,
         location: formData.location || undefined,
         professional_headline: formData.headline || undefined,
@@ -769,6 +797,69 @@ export default function CreativeApplicationPage() {
                             Unique ID (e.g. ZEC-CR-XXXXXX) assigned upon approval
                           </span>
                         </div>
+                      </div>
+
+                      <div className="p-4 rounded-2xl glass-pill space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#171526]">
+                            <Lock className="w-3.5 h-3.5 text-[#7952F5]" />
+                            {googleVerified
+                              ? "Set an Account Password (Optional)"
+                              : "Create Your Account Password *"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7952F5] hover:underline"
+                          >
+                            {showPassword ? (
+                              <>
+                                <EyeOff className="w-3.5 h-3.5" /> Hide
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="w-3.5 h-3.5" /> Show
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <Input
+                            label={
+                              googleVerified
+                                ? "Password (Optional, min 8 chars)"
+                                : "Password (min 8 chars)"
+                            }
+                            type={showPassword ? "text" : "password"}
+                            required={!googleVerified}
+                            value={formData.password}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                password: e.target.value,
+                              })
+                            }
+                            placeholder="••••••••"
+                          />
+                          <Input
+                            label="Confirm Password"
+                            type={showPassword ? "text" : "password"}
+                            required={!googleVerified || Boolean(formData.password)}
+                            value={formData.confirmPassword}
+                            onChange={(e) =>
+                              setFormData({
+                                ...formData,
+                                confirmPassword: e.target.value,
+                              })
+                            }
+                            placeholder="••••••••"
+                          />
+                        </div>
+                        <p className="text-[11px] text-[#77738D]">
+                          {googleVerified
+                            ? "You verified with Google — once approved you can sign in with 1 click via 'Continue with Google', or set a backup password above to also log in with email + password."
+                            : "Your password is saved securely while you wait for vetting and activates your login immediately once Super Admin approves your studio."}
+                        </p>
                       </div>
                     </motion.div>
                   )}
