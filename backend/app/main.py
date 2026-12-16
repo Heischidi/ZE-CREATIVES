@@ -17,6 +17,13 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
+    from app.db.session import engine, Base
+    import app.models  # noqa: F401
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception as exc:
+        logger.warning(f"Database metadata create_all skipped/failed on startup: {exc}")
     yield
     logger.info("Shutting down...")
 

@@ -50,23 +50,27 @@ export function Navbar() {
         { label: "Admin Command Center", href: "/admin" },
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : isClient
     ? [
         { label: "Client Workspace", href: "/client" },
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : isCreative
     ? [
         { label: "Creative Studio", href: "/creative" },
         { label: "Opportunities", href: "/jobs" },
         { label: "Creatives", href: "/creatives" },
+        { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : [
         { label: "Discover", href: "/" },
         { label: "Opportunities", href: "/jobs" },
         { label: "Creatives", href: "/creatives" },
+        { label: "Explore", href: "/jobs?tab=explore" },
         { label: "For Clients", href: "/#for-clients" },
       ];
 
@@ -115,6 +119,7 @@ export function Navbar() {
                 link.href === "/"
                   ? pathname === "/"
                   : !link.href.startsWith("/#") &&
+                    !link.href.includes("?") &&
                     pathname.startsWith(link.href);
               return (
                 <Link

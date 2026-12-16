@@ -17,12 +17,16 @@ from app.api.v1 import (
     skills,
     subscriptions,
     public,
+    community,
 )
 
 api_router = APIRouter()
 
 # Public endpoints (no auth required)
 api_router.include_router(public.router, prefix="/public", tags=["Public"])
+
+# Community Write-Ups (Reddit / Substack style posts, likes & comments)
+api_router.include_router(community.router, prefix="/community", tags=["Community Write-Ups"])
 
 # Auth
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])

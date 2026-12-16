@@ -1310,6 +1310,58 @@ export function RegistrationWizardModal() {
                     <div className="space-y-3 text-left">
                       <button
                         type="button"
+                        onClick={() => handleExploreNavigate("/jobs")}
+                        className="w-full p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] transition-all flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#171526]">
+                            Client Opportunities
+                          </p>
+                          <p className="text-xs text-[#777386]">
+                            View active roles, briefs, and remote commissions
+                          </p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-[#7957F5]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleExploreNavigate("/jobs?tab=projects")
+                        }
+                        className="w-full p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] transition-all flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#171526]">
+                            Creative Projects Stream
+                          </p>
+                          <p className="text-xs text-[#777386]">
+                            Browse curated studio portfolios and case studies
+                          </p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-[#7957F5]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleExploreNavigate("/jobs?tab=explore")
+                        }
+                        className="w-full p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] transition-all flex items-center justify-between"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#171526]">
+                            Explore Write-Ups &amp; Discussions
+                          </p>
+                          <p className="text-xs text-[#777386]">
+                            Read, write, like, and discuss creative essays
+                          </p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-[#7957F5]" />
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => handleExploreNavigate("/creatives")}
                         className="w-full p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] transition-all flex items-center justify-between"
                       >
@@ -1318,24 +1370,7 @@ export function RegistrationWizardModal() {
                             Browse Vetted Creatives
                           </p>
                           <p className="text-xs text-[#777386]">
-                            Discover portfolios, reels, and verified creative
-                            passes
-                          </p>
-                        </div>
-                        <ArrowRight className="w-4 h-4 text-[#7957F5]" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExploreNavigate("/jobs")}
-                        className="w-full p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] transition-all flex items-center justify-between"
-                      >
-                        <div>
-                          <p className="text-sm font-bold text-[#171526]">
-                            Explore Open Creative Jobs
-                          </p>
-                          <p className="text-xs text-[#777386]">
-                            View active roles, briefs, and remote commissions
+                            Discover verified creative profiles and QR passes
                           </p>
                         </div>
                         <ArrowRight className="w-4 h-4 text-[#7957F5]" />

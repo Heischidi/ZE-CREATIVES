@@ -126,6 +126,8 @@ export const publicApi = {
   getCreatives: (params?: Record<string, unknown>) =>
     api.get("/public/creatives", { params }),
   getCreative: (id: string) => api.get(`/public/creatives/${id}`),
+  getProjects: (params?: Record<string, unknown>) =>
+    api.get("/public/projects", { params }),
   getCategories: () => api.get("/public/categories"),
   getSubscriptionPlans: () => api.get("/public/subscription-plans"),
   getAnnouncements: (role?: string) =>
@@ -286,4 +288,19 @@ export const notificationsApi = {
     api.get("/notifications", { params }),
   markRead: (id: string) => api.post(`/notifications/${id}/read`),
   markAllRead: () => api.post("/notifications/read-all"),
+};
+
+// ─── Community Write-Ups ──────────────────────────────────────────────────────
+export const communityApi = {
+  listPosts: (params?: Record<string, unknown>) =>
+    api.get("/community/posts", { params }),
+  createPost: (data: Record<string, unknown>) =>
+    api.post("/community/posts", data),
+  toggleLike: (postId: string, visitor_id?: string) =>
+    api.post(`/community/posts/${postId}/like`, { visitor_id }),
+  listComments: (postId: string) =>
+    api.get(`/community/posts/${postId}/comments`),
+  addComment: (postId: string, data: Record<string, unknown>) =>
+    api.post(`/community/posts/${postId}/comments`, data),
+  deletePost: (postId: string) => api.delete(`/community/posts/${postId}`),
 };

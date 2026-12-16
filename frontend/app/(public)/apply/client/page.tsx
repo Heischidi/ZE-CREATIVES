@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
@@ -48,6 +49,7 @@ const STEPS = [
 ];
 
 export default function ClientApplicationPage() {
+  const router = useRouter();
   const { openWizard } = useOnboardingStore();
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [googleVerified, setGoogleVerified] = useState(false);
@@ -350,8 +352,19 @@ export default function ClientApplicationPage() {
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("ze_google_onboarding");
         sessionStorage.removeItem(REGISTRATION_ONBOARDING_STORAGE_KEY);
+        sessionStorage.setItem(
+          "ze_pending_approval_banner",
+          JSON.stringify({
+            role: "client",
+            firstName: formData.firstName,
+            email: formData.email,
+            organisationName: formData.organisationName,
+            submittedAt: new Date().toISOString(),
+          })
+        );
       }
       setIsSubmitted(true);
+      router.push("/jobs?pending=1&role=client");
     } catch (err: any) {
       setError(
         err?.response?.data?.detail ||
@@ -401,9 +414,9 @@ export default function ClientApplicationPage() {
                 the results.
               </p>
               <div className="mt-8">
-                <Link href="/">
+                <Link href="/jobs?pending=1&role=client">
                   <Button variant="navy" size="lg">
-                    Return to Homepage
+                    Explore Opportunities <ArrowRight className="w-4 h-4" />
                   </Button>
                 </Link>
               </div>

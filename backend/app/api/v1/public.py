@@ -16,7 +16,8 @@ from app.core.enums import JobStatus, AccountStatus, UserRole
 from app.core.identity import validate_username, normalize_username, is_username_available
 from app.models import (
     Job, CreativeProfile, CreativeProfileCategory, CreativeProfileSkill,
-    User, CreativeCategory, Skill, SubscriptionPlan, Announcement
+    User, CreativeCategory, Skill, SubscriptionPlan, Announcement,
+    PortfolioProject,
 )
 
 router = APIRouter()
@@ -306,6 +307,122 @@ async def list_public_creatives(
         "page": page,
         "per_page": per_page,
         "items": [_format_creative(p, detailed=True) for p in profiles],
+    }
+
+
+@router.get("/projects")
+async def list_public_projects(
+    db: DBSession,
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    per_page: int = Query(24, ge=1, le=100),
+):
+    """Public stream of verified creatives' published portfolio projects."""
+    query = (
+        select(PortfolioProject)
+        .join(CreativeProfile, CreativeProfile.id == PortfolioProject.profile_id)
+        .join(User, User.id == CreativeProfile.user_id)
+        .where(
+            PortfolioProject.is_public == True,
+            CreativeProfile.is_public == True,
+            User.status == AccountStatus.ACTIVE,
+            User.role == UserRole.CREATIVE,
+            User.deleted_at.is_(None),
+        )
+        .options(
+            joinedload(PortfolioProject.category),
+            joinedload(PortfolioProject.profile).joinedload(CreativeProfile.user),
+            joinedload(PortfolioProject.profile)
+            .selectinload(CreativeProfile.categories)
+            .selectinload(CreativeProfileCategory.category),
+        )
+        .order_by(PortfolioProject.is_featured.desc(), PortfolioProject.created_at.desc())
+    )
+
+    if search and search.strip():
+        q = f"%{search.strip()}%"
+        query = query.where(
+            PortfolioProject.title.ilike(q)
+            | PortfolioProject.description.ilike(q)
+            | User.first_name.ilike(q)
+            | User.last_name.ilike(q)
+            | User.username.ilike(q)
+            | CreativeProfile.professional_headline.ilike(q)
+        )
+
+    result = await db.execute(query)
+    all_projects = result.unique().scalars().all()
+
+    if category and category.strip():
+        cat_needle = category.strip().lower()
+        filtered = []
+        for proj in all_projects:
+            proj_cat = (
+                proj.category.name.lower()
+                if getattr(proj, "category", None) and proj.category.name
+                else ""
+            )
+            creator_cats = (
+                [
+                    c.category.name.lower()
+                    for c in (proj.profile.categories or [])
+                    if getattr(c, "category", None) and c.category.name
+                ]
+                if proj.profile
+                else []
+            )
+            if cat_needle in proj_cat or any(cat_needle in cc for cc in creator_cats):
+                filtered.append(proj)
+        all_projects = filtered
+
+    total = len(all_projects)
+    start = (page - 1) * per_page
+    paged = all_projects[start:start + per_page]
+
+    items = []
+    for proj in paged:
+        profile = proj.profile
+        user = profile.user if profile else None
+        creator_categories = (
+            [
+                c.category.name
+                for c in (profile.categories or [])
+                if getattr(c, "category", None) and c.category.name
+            ]
+            if profile
+            else []
+        )
+        category_name = (
+            proj.category.name
+            if getattr(proj, "category", None) and proj.category.name
+            else (creator_categories[0] if creator_categories else None)
+        )
+        items.append({
+            "id": str(proj.id),
+            "title": proj.title,
+            "description": proj.description,
+            "cover_image_url": proj.cover_image_url,
+            "project_url": proj.project_url,
+            "tools_used": proj.tools_used or [],
+            "is_featured": proj.is_featured,
+            "created_at": proj.created_at.isoformat() if proj.created_at else None,
+            "category_name": category_name,
+            "creative_id": str(profile.id) if profile else None,
+            "creator_name": f"{user.first_name} {user.last_name}".strip() if user else "Verified Creative",
+            "creator_username": user.username if user else None,
+            "creator_member_id": user.member_id if user else None,
+            "creator_avatar_url": user.avatar_url if user else None,
+            "creator_headline": profile.professional_headline if profile else None,
+            "creator_location": profile.location if profile else None,
+            "creator_categories": creator_categories,
+        })
+
+    return {
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "items": items,
     }
 
 

@@ -705,3 +705,79 @@ class PlatformSetting(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+
+# ─────────────────────────────────────────────
+# COMMUNITY EXPLORE WRITE-UPS (BLOG / FORUM)
+# ─────────────────────────────────────────────
+
+class CommunityPost(Base):
+    __tablename__ = "community_posts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    author_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    author_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    author_handle: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    author_role: Mapped[str] = mapped_column(String(40), default="community")
+    author_avatar_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_verified_author: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    title: Mapped[str] = mapped_column(String(240), nullable=False)
+    subtitle: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    topic: Mapped[str] = mapped_column(String(100), nullable=False, default="Creative Essay", index=True)
+    tags: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
+    read_time_minutes: Mapped[int] = mapped_column(Integer, default=1)
+
+    likes_count: Mapped[int] = mapped_column(Integer, default=0)
+    comments_count: Mapped[int] = mapped_column(Integer, default=0)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    comments: Mapped[List["CommunityPostComment"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan"
+    )
+    likes: Mapped[List["CommunityPostLike"]] = relationship(
+        back_populates="post", cascade="all, delete-orphan"
+    )
+
+
+class CommunityPostLike(Base):
+    __tablename__ = "community_post_likes"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    visitor_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+
+    post: Mapped["CommunityPost"] = relationship(back_populates="likes")
+
+    __table_args__ = (
+        UniqueConstraint("post_id", "visitor_key", name="uq_community_post_like_visitor"),
+    )
+
+
+class CommunityPostComment(Base):
+    __tablename__ = "community_post_comments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("community_posts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    author_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    author_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    author_handle: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    author_role: Mapped[str] = mapped_column(String(40), default="community")
+    is_verified_author: Mapped[bool] = mapped_column(Boolean, default=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, index=True)
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    post: Mapped["CommunityPost"] = relationship(back_populates="comments")
