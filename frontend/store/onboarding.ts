@@ -14,6 +14,7 @@ export interface CreativeOnboardingPayload {
   stage: CreativeStage;
   pathLabel: "Zë Intern Path" | "Zë Creative Path";
   categories: string[];
+  subcategories?: string[];
   yearsExperience: number;
   experienceLabel: string;
   goal: string;

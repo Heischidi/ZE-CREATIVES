@@ -13,6 +13,8 @@ import {
   ArrowRight,
   ArrowLeft,
   Check,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -22,6 +24,7 @@ import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { creativeApplicationsApi, publicApi } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageUpload";
+import { CREATIVE_INDUSTRY_CATEGORIES } from "@/lib/creativeCategories";
 import {
   GoogleAuthButton,
   GoogleProfileInfo,
@@ -53,6 +56,7 @@ export default function CreativeApplicationPage() {
   const [googleVerified, setGoogleVerified] = useState(false);
   const [onboardingPath, setOnboardingPath] =
     useState<CreativeOnboardingPayload | null>(null);
+  const [showSubcategories, setShowSubcategories] = useState(true);
 
   const [formData, setFormData] = useState({
     firstName: "",
@@ -65,6 +69,7 @@ export default function CreativeApplicationPage() {
     bio: "",
     yearsExperience: 5,
     categories: [] as string[],
+    subcategories: [] as string[],
     skills: "",
     portfolioLink1: "",
     portfolioLink2: "",
@@ -145,11 +150,17 @@ export default function CreativeApplicationPage() {
         const parsed = JSON.parse(rawOnboarding) as CreativeOnboardingPayload;
         if (parsed?.role === "creative") {
           setOnboardingPath(parsed);
+          const prefilledSubsText = parsed.subcategories?.length
+            ? ` | Subcategories: ${parsed.subcategories.join(", ")}`
+            : "";
           setFormData((prev) => ({
             ...prev,
             categories: parsed.categories?.length
               ? parsed.categories
               : prev.categories,
+            subcategories: parsed.subcategories?.length
+              ? parsed.subcategories
+              : prev.subcategories,
             yearsExperience:
               typeof parsed.yearsExperience === "number"
                 ? parsed.yearsExperience
@@ -161,7 +172,7 @@ export default function CreativeApplicationPage() {
                 : `${parsed.categories?.[0] || "Creative"} Specialist`),
             additionalNotes:
               prev.additionalNotes ||
-              `Onboarding Path: ${parsed.pathLabel} | Experience: ${parsed.experienceLabel} | Goal: ${parsed.goal} | Portfolio Status: ${parsed.portfolioReadiness}`,
+              `Onboarding Path: ${parsed.pathLabel} | Experience: ${parsed.experienceLabel} | Goal: ${parsed.goal} | Portfolio Status: ${parsed.portfolioReadiness}${prefilledSubsText}`,
           }));
         }
       } catch {
@@ -180,23 +191,37 @@ export default function CreativeApplicationPage() {
     setGoogleVerified(true);
   };
 
-  const availableCategories = [
-    "Brand & Visual Identity",
-    "UI / UX & Product Design",
-    "3D Art & Motion Design",
-    "Art Direction & Creative Strategy",
-    "Illustration & Concept Art",
-    "Photography & Film Production",
-    "Creative Technology & Generative AI",
-    "Packaging & Spatial Design",
-  ];
-
   const handleCategoryToggle = (cat: string) => {
+    setFormData((prev) => {
+      const exists = prev.categories.includes(cat);
+      if (exists) {
+        const categoryDef = CREATIVE_INDUSTRY_CATEGORIES.find(
+          (item) => item.name === cat
+        );
+        const filteredSubcategories = categoryDef
+          ? prev.subcategories.filter(
+              (sub) => !categoryDef.subcategories.includes(sub)
+            )
+          : prev.subcategories;
+        return {
+          ...prev,
+          categories: prev.categories.filter((c) => c !== cat),
+          subcategories: filteredSubcategories,
+        };
+      }
+      return {
+        ...prev,
+        categories: [...prev.categories, cat],
+      };
+    });
+  };
+
+  const handleSubcategoryToggle = (sub: string) => {
     setFormData((prev) => ({
       ...prev,
-      categories: prev.categories.includes(cat)
-        ? prev.categories.filter((c) => c !== cat)
-        : [...prev.categories, cat],
+      subcategories: prev.subcategories.includes(sub)
+        ? prev.subcategories.filter((s) => s !== sub)
+        : [...prev.subcategories, sub],
     }));
   };
 
@@ -273,6 +298,12 @@ export default function CreativeApplicationPage() {
     }
 
     if (step === 2) {
+      if (formData.categories.length === 0) {
+        setError(
+          "Please select at least one primary creative field before continuing."
+        );
+        return false;
+      }
       if (!formData.headline.trim() || !formData.bio.trim()) {
         setError(
           "Please complete your professional headline and creative bio before continuing."
@@ -361,6 +392,24 @@ export default function CreativeApplicationPage() {
         : []),
     ];
 
+    const typedSkills = formData.skills
+      ? formData.skills
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+    const mergedSkills = Array.from(
+      new Set([...typedSkills, ...formData.subcategories])
+    );
+
+    const baseNotes = formData.additionalNotes.trim();
+    const composedNotes =
+      formData.subcategories.length > 0 && !baseNotes.includes("Subcategories:")
+        ? [baseNotes, `Subcategories: ${formData.subcategories.join(", ")}`]
+            .filter(Boolean)
+            .join(" | ")
+        : baseNotes;
+
     setIsSubmitting(true);
     try {
       await creativeApplicationsApi.submit({
@@ -374,12 +423,7 @@ export default function CreativeApplicationPage() {
         bio: formData.bio || undefined,
         years_experience: Number(formData.yearsExperience) || undefined,
         creative_categories: formData.categories,
-        skills: formData.skills
-          ? formData.skills
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [],
+        skills: mergedSkills,
         portfolio_links: [
           formData.portfolioLink1,
           formData.portfolioLink2,
@@ -390,7 +434,7 @@ export default function CreativeApplicationPage() {
           twitter: formData.socialTwitter,
           linkedin: formData.socialLinkedin,
         },
-        additional_notes: formData.additionalNotes || undefined,
+        additional_notes: composedNotes || undefined,
       });
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("ze_google_onboarding");
@@ -524,6 +568,13 @@ export default function CreativeApplicationPage() {
                     <p className="text-xs text-[#171526] font-semibold">
                       Fields: {onboardingPath.categories.join(", ")}
                     </p>
+                    {onboardingPath.subcategories &&
+                      onboardingPath.subcategories.length > 0 && (
+                        <p className="text-[11px] text-[#7952F5] font-medium mt-0.5">
+                          Subcategories:{" "}
+                          {onboardingPath.subcategories.join(", ")}
+                        </p>
+                      )}
                     <p className="text-[11px] text-[#77738D] mt-0.5">
                       Goal: {onboardingPath.goal}
                     </p>
@@ -739,24 +790,151 @@ export default function CreativeApplicationPage() {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-2">
-                          Select Your Primary Disciplines
+                          Select Your Primary Creative Fields *
                         </label>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {availableCategories.map((cat) => (
-                            <button
-                              type="button"
-                              key={cat}
-                              onClick={() => handleCategoryToggle(cat)}
-                              className={`p-3 rounded-2xl text-xs font-semibold text-left border transition-all ${
-                                formData.categories.includes(cat)
-                                  ? "bg-[#EAE1FF] border-[#7952F5] text-[#7952F5]"
-                                  : "bg-white/75 border-[#EAE1FF] text-[#171526] hover:border-[#7952F5]"
-                              }`}
-                            >
-                              {cat}
-                            </button>
-                          ))}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {CREATIVE_INDUSTRY_CATEGORIES.map((category) => {
+                            const selected = formData.categories.includes(
+                              category.name
+                            );
+                            return (
+                              <button
+                                type="button"
+                                key={category.code}
+                                onClick={() =>
+                                  handleCategoryToggle(category.name)
+                                }
+                                className={`p-3.5 rounded-2xl text-xs font-semibold text-left border transition-all flex items-center justify-between gap-2.5 ${
+                                  selected
+                                    ? "bg-[#EAE1FF] border-[#7952F5] text-[#171526] ring-1 ring-[#7952F5]/25"
+                                    : "bg-white/75 border-[#EAE1FF] text-[#171526] hover:border-[#7952F5]"
+                                }`}
+                              >
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 mt-0.5 ${
+                                      selected
+                                        ? "bg-[#7952F5] text-white"
+                                        : "bg-[#EAE1FF]/80 text-[#7952F5]"
+                                    }`}
+                                  >
+                                    {category.code}
+                                  </span>
+                                  <span className="leading-snug">
+                                    {category.name}
+                                  </span>
+                                </div>
+                                <span
+                                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                    selected
+                                      ? "bg-[#7952F5] text-white"
+                                      : "border border-[#EAE1FF] bg-white"
+                                  }`}
+                                >
+                                  {selected && <Check className="w-3 h-3" />}
+                                </span>
+                              </button>
+                            );
+                          })}
                         </div>
+
+                        {formData.categories.length > 0 && (
+                          <div className="mt-4 rounded-2xl border border-[#EAE1FF] bg-white/70 p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setShowSubcategories((prev) => !prev)
+                                }
+                                className="flex items-center gap-2 text-left flex-wrap"
+                              >
+                                <span className="text-xs font-extrabold text-[#171526]">
+                                  Refine with Subcategories (Optional)
+                                </span>
+                                {formData.subcategories.length > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#7952F5] text-white text-[10px] font-bold">
+                                    {formData.subcategories.length} selected
+                                  </span>
+                                )}
+                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                {formData.subcategories.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setFormData((prev) => ({
+                                        ...prev,
+                                        subcategories: [],
+                                      }))
+                                    }
+                                    className="text-[11px] font-bold text-[#77738D] hover:text-rose-600 transition-colors"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setShowSubcategories((prev) => !prev)
+                                  }
+                                  aria-label={
+                                    showSubcategories
+                                      ? "Collapse subcategories"
+                                      : "Expand subcategories"
+                                  }
+                                  className="p-1 rounded-full hover:bg-[#EAE1FF]/60 text-[#77738D]"
+                                >
+                                  {showSubcategories ? (
+                                    <ChevronUp className="w-4 h-4" />
+                                  ) : (
+                                    <ChevronDown className="w-4 h-4" />
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] text-[#77738D]">
+                              Choose any specific specialisms under your selected
+                              categories, or skip directly to your skills.
+                            </p>
+
+                            {showSubcategories && (
+                              <div className="space-y-3 pt-1">
+                                {CREATIVE_INDUSTRY_CATEGORIES.filter((cat) =>
+                                  formData.categories.includes(cat.name)
+                                ).map((cat) => (
+                                  <div key={cat.code} className="space-y-2">
+                                    <p className="text-[11px] font-bold text-[#7952F5]">
+                                      {cat.code}. {cat.name}
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {cat.subcategories.map((sub) => {
+                                        const subSelected =
+                                          formData.subcategories.includes(sub);
+                                        return (
+                                          <button
+                                            key={sub}
+                                            type="button"
+                                            onClick={() =>
+                                              handleSubcategoryToggle(sub)
+                                            }
+                                            className={`px-3 py-1.5 rounded-full border text-[11px] font-semibold transition-all ${
+                                              subSelected
+                                                ? "bg-[#7952F5] border-[#7952F5] text-white"
+                                                : "bg-white/85 border-[#EAE1FF] text-[#77738D] hover:border-[#7952F5] hover:text-[#171526]"
+                                            }`}
+                                          >
+                                            {sub}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <Input

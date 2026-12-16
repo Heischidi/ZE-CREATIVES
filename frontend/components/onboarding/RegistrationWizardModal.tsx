@@ -20,9 +20,15 @@ import {
   Layers,
   Clock,
   MessageSquare,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { ZeLogo } from "@/components/ui/ZeLogo";
 import { Button } from "@/components/ui/Button";
+import {
+  CREATIVE_INDUSTRY_CATEGORIES,
+  MAJOR_CREATIVE_CATEGORY_NAMES,
+} from "@/lib/creativeCategories";
 import {
   useOnboardingStore,
   REGISTRATION_ONBOARDING_STORAGE_KEY,
@@ -42,28 +48,6 @@ type WizardStep =
   | "client_questions"
   | "client_summary"
   | "explore";
-
-const CREATIVE_DISCIPLINES = [
-  "Brand & Visual Identity",
-  "UI / UX & Product Design",
-  "3D Art & Motion Design",
-  "Art Direction & Creative Strategy",
-  "Illustration & Concept Art",
-  "Photography & Film Production",
-  "Creative Technology & Generative AI",
-  "Packaging & Spatial Design",
-];
-
-const CLIENT_DISCIPLINES = [
-  "Brand & Visual Identity",
-  "UI / UX & Product Design",
-  "3D Art & Motion Design",
-  "Photography & Film Production",
-  "Art Direction & Creative Strategy",
-  "Illustration & Concept Art",
-  "Packaging & Spatial Design",
-  "Creative Technology & AI",
-];
 
 const INTERN_EXPERIENCE_OPTIONS = [
   { label: "Student / Just starting (0 yrs)", years: 0 },
@@ -150,6 +134,8 @@ export function RegistrationWizardModal() {
   // Creative branch answers
   const [creativeStage, setCreativeStage] = useState<CreativeStage>("ready");
   const [creativeFields, setCreativeFields] = useState<string[]>([]);
+  const [creativeSubcategories, setCreativeSubcategories] = useState<string[]>([]);
+  const [showSubcategories, setShowSubcategories] = useState<boolean>(true);
   const [yearsExperience, setYearsExperience] = useState<number>(3);
   const [experienceLabel, setExperienceLabel] = useState<string>(
     "Mid-level (2–4 yrs)"
@@ -178,6 +164,8 @@ export function RegistrationWizardModal() {
       setStep("welcome");
       setCreativeStage("ready");
       setCreativeFields([]);
+      setCreativeSubcategories([]);
+      setShowSubcategories(true);
       setYearsExperience(3);
       setExperienceLabel("Mid-level (2–4 yrs)");
       setCreativeGoal("Freelance & project contracts");
@@ -258,8 +246,28 @@ export function RegistrationWizardModal() {
   };
 
   const toggleCreativeField = (field: string) => {
-    setCreativeFields((prev) =>
-      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
+    setCreativeFields((prev) => {
+      const exists = prev.includes(field);
+      if (exists) {
+        const category = CREATIVE_INDUSTRY_CATEGORIES.find(
+          (cat) => cat.name === field
+        );
+        if (category) {
+          setCreativeSubcategories((subs) =>
+            subs.filter((sub) => !category.subcategories.includes(sub))
+          );
+        }
+        return prev.filter((f) => f !== field);
+      }
+      return [...prev, field];
+    });
+  };
+
+  const toggleCreativeSubcategory = (subcategory: string) => {
+    setCreativeSubcategories((prev) =>
+      prev.includes(subcategory)
+        ? prev.filter((s) => s !== subcategory)
+        : [...prev, subcategory]
     );
   };
 
@@ -290,6 +298,7 @@ export function RegistrationWizardModal() {
       pathLabel:
         creativeStage === "intern" ? "Zë Intern Path" : "Zë Creative Path",
       categories: creativeFields,
+      subcategories: creativeSubcategories,
       yearsExperience,
       experienceLabel,
       goal: creativeGoal,
@@ -715,20 +724,33 @@ export function RegistrationWizardModal() {
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      {CREATIVE_DISCIPLINES.map((field) => {
-                        const selected = creativeFields.includes(field);
+                      {CREATIVE_INDUSTRY_CATEGORIES.map((category) => {
+                        const selected = creativeFields.includes(category.name);
                         return (
                           <button
-                            key={field}
+                            key={category.code}
                             type="button"
-                            onClick={() => toggleCreativeField(field)}
-                            className={`p-3 rounded-2xl border text-left text-xs font-semibold transition-all flex items-center justify-between gap-2 ${
+                            onClick={() => toggleCreativeField(category.name)}
+                            className={`p-3 rounded-2xl border text-left text-xs font-semibold transition-all flex items-center justify-between gap-2.5 ${
                               selected
                                 ? "bg-[#E9DFFF]/50 border-[#7957F5] text-[#171526] ring-1 ring-[#7957F5]/30"
                                 : "bg-[#FCFAFF] border-[#EEEAF5] text-[#777386] hover:border-[#7957F5]"
                             }`}
                           >
-                            <span>{field}</span>
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 mt-0.5 ${
+                                  selected
+                                    ? "bg-[#7957F5] text-white"
+                                    : "bg-[#EAE1FF]/70 text-[#7952F5]"
+                                }`}
+                              >
+                                {category.code}
+                              </span>
+                              <span className="leading-snug">
+                                {category.name}
+                              </span>
+                            </div>
                             <span
                               className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
                                 selected
@@ -742,6 +764,72 @@ export function RegistrationWizardModal() {
                         );
                       })}
                     </div>
+
+                    {creativeFields.length > 0 && (
+                      <div className="mt-4 rounded-2xl border border-[#EAE1FF] bg-[#FCFAFF]/90 p-3.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowSubcategories((prev) => !prev)}
+                          className="w-full flex items-center justify-between gap-2 text-left"
+                        >
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-extrabold text-[#171526]">
+                              Optional Subcategories
+                            </span>
+                            {creativeSubcategories.length > 0 && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#7957F5] text-white text-[10px] font-bold">
+                                {creativeSubcategories.length} selected
+                              </span>
+                            )}
+                          </div>
+                          {showSubcategories ? (
+                            <ChevronUp className="w-4 h-4 text-[#777386] shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[#777386] shrink-0" />
+                          )}
+                        </button>
+                        <p className="text-[11px] text-[#777386] mt-1">
+                          Optional — pick specific specialisms under your selected
+                          field(s), or skip straight ahead.
+                        </p>
+
+                        {showSubcategories && (
+                          <div className="mt-3 max-h-48 overflow-y-auto pr-1 space-y-3">
+                            {CREATIVE_INDUSTRY_CATEGORIES.filter((cat) =>
+                              creativeFields.includes(cat.name)
+                            ).map((cat) => (
+                              <div key={cat.code} className="space-y-1.5">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#7957F5]">
+                                  {cat.fullLabel}
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {cat.subcategories.map((sub) => {
+                                    const subSelected =
+                                      creativeSubcategories.includes(sub);
+                                    return (
+                                      <button
+                                        key={sub}
+                                        type="button"
+                                        onClick={() =>
+                                          toggleCreativeSubcategory(sub)
+                                        }
+                                        className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all ${
+                                          subSelected
+                                            ? "bg-[#7957F5] border-[#7957F5] text-white"
+                                            : "bg-white border-[#EEEAF5] text-[#777386] hover:border-[#7957F5] hover:text-[#171526]"
+                                        }`}
+                                      >
+                                        {sub}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="mt-6">
                       <Button
@@ -918,6 +1006,14 @@ export function RegistrationWizardModal() {
                           {creativeFields.join(", ")}
                         </span>
                       </div>
+                      {creativeSubcategories.length > 0 && (
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#777386]">Subcategories:</span>
+                          <span className="font-bold text-[#171526] text-right">
+                            {creativeSubcategories.join(", ")}
+                          </span>
+                        </div>
+                      )}
                       <div className="flex justify-between gap-3">
                         <span className="text-[#777386]">Experience:</span>
                         <span className="font-bold text-[#171526]">
@@ -1025,7 +1121,7 @@ export function RegistrationWizardModal() {
                         1. Creative Disciplines Needed *
                       </label>
                       <div className="flex flex-wrap gap-2">
-                        {CLIENT_DISCIPLINES.map((disc) => {
+                        {MAJOR_CREATIVE_CATEGORY_NAMES.map((disc) => {
                           const active = clientDisciplines.includes(disc);
                           return (
                             <button
