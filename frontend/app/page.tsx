@@ -53,7 +53,7 @@ const howItWorksSteps = [
   {
     step: "03",
     title: "Build Your Profile",
-    desc: "Publish your studio showcase and unlock a live scannable ZĒ verification pass.",
+    desc: "Publish your studio showcase and unlock a live scannable Zë verification pass.",
     icon: QrCode,
   },
   {
@@ -194,7 +194,7 @@ export default function HomePage() {
                   size="lg"
                   onClick={() => openWizard()}
                 >
-                  Join ZĒ
+                  Join Zë
                 </Button>
               </div>
 
@@ -239,7 +239,7 @@ export default function HomePage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <QrCode className="w-4 h-4 text-[#7952F5]" />
-                  Scannable ZĒ verified member passes
+                  Scannable Zë verified member passes
                 </span>
               </div>
             </MotionSection>
@@ -305,8 +305,8 @@ export default function HomePage() {
                   ) : (
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#7952F5]">
-                          ZĒ | CREATIVES STUDIO
+                        <p className="text-[10px] font-bold tracking-wider text-[#7952F5]">
+                          Zë | CREATIVES STUDIO
                         </p>
                         <p className="text-xs sm:text-sm font-extrabold text-[#171526] mt-0.5">
                           Curated Creative Roster &amp; Hiring Hub
@@ -363,7 +363,7 @@ export default function HomePage() {
                 </h2>
                 <p className="text-sm sm:text-base text-[#77738D] leading-relaxed max-w-md">
                   Publish curated portfolio case studies, receive a live
-                  scannable ZĒ credential QR pass, apply to vetted roles, and
+                  scannable Zë credential QR pass, apply to vetted roles, and
                   connect directly with visionary brands.
                 </p>
               </div>
@@ -532,7 +532,7 @@ export default function HomePage() {
               <EmptyState
                 icon={<Users className="w-6 h-6" />}
                 title="Curated Creative Roster Opening Soon"
-                description="Apply through our vetting pipeline to claim your @handle, ZĒ Creative ID, and scannable QR verification pass."
+                description="Apply through our vetting pipeline to claim your @handle, Zë Creative ID, and scannable QR verification pass."
                 actionLabel="Join as a Creative"
                 onAction={() => openWizard()}
                 secondaryLabel="Explore Opportunities"
@@ -621,7 +621,7 @@ export default function HomePage() {
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-[#77738D] leading-relaxed">
                   Whether you are showcasing world-class creative work or hiring
-                  verified specialists, ZĒ | Creatives Studio brings trusted
+                  verified specialists, Zë | Creatives Studio brings trusted
                   talent and ambitious teams together.
                 </p>
 
@@ -632,7 +632,7 @@ export default function HomePage() {
                     size="lg"
                     onClick={() => openWizard()}
                   >
-                    Join ZĒ <ArrowRight className="w-4 h-4" />
+                    Join Zë <ArrowRight className="w-4 h-4" />
                   </Button>
                   <Link href="/jobs">
                     <Button variant="glass" size="lg">

@@ -310,7 +310,7 @@ function CreativesDirectoryContent() {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by creative name, @username, ZĒ ID, or specialism..."
+                  placeholder="Search by creative name, @username, Zë ID, or specialism..."
                   className="w-full pl-11 pr-4 py-3 rounded-full glass-input text-sm"
                 />
               </div>
@@ -388,7 +388,7 @@ function CreativesDirectoryContent() {
                   description={
                     activeFilterCount > 0 || search
                       ? "Try adjusting your discipline, skill, or location filters."
-                      : "Apply as a Creative to claim your @handle, ZĒ Creative ID, and scannable QR verification pass."
+                      : "Apply as a Creative to claim your @handle, Zë Creative ID, and scannable QR verification pass."
                   }
                   actionLabel={
                     activeFilterCount > 0 || search

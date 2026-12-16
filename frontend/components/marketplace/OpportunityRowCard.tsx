@@ -88,7 +88,7 @@ export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {
             />
           ) : (
             <span className="text-sm font-extrabold text-[#7952F5]">
-              {initials || "ZĒ"}
+              {initials || "Zë"}
             </span>
           )}
         </div>

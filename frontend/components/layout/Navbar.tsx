@@ -140,7 +140,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen((prev) => !prev)}
-              aria-label="Search Zē Creatives"
+              aria-label="Search Zë Creatives"
               className={clsx(
                 "w-9 h-9 rounded-full flex items-center justify-center border transition-all",
                 searchOpen
@@ -275,7 +275,7 @@ export function Navbar() {
                   onClick={() => openWizard()}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#171526] text-white text-sm font-semibold hover:bg-[#24203B] transition-all shadow-[0_8px_20px_rgba(23,21,38,0.18)]"
                 >
-                  Join ZĒ <ArrowRight className="w-3.5 h-3.5" />
+                  Join Zë <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </>
             )}
@@ -441,7 +441,7 @@ export function Navbar() {
                           openWizard();
                         }}
                       >
-                        Join ZĒ ➔
+                        Join Zë ➔
                       </button>
                     </>
                   )}
