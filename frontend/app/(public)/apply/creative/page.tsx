@@ -279,12 +279,10 @@ export default function CreativeApplicationPage() {
       if (
         !formData.firstName.trim() ||
         !formData.lastName.trim() ||
-        !formData.email.trim() ||
-        !formData.phone.trim() ||
-        !formData.location.trim()
+        !formData.email.trim()
       ) {
         setError(
-          "Please fill in your name, email address, phone number, and current location."
+          "Please fill in your First Name, Last Name, and Email Address."
         );
         return false;
       }
@@ -292,66 +290,26 @@ export default function CreativeApplicationPage() {
         .trim()
         .replace(/^@+/, "")
         .toLowerCase();
-      if (!cleanUsername || cleanUsername.length < 3) {
-        setError("Please choose a username (at least 3 characters).");
+      if (cleanUsername && cleanUsername.length < 3) {
+        setError("If choosing a username, please enter at least 3 characters.");
         return false;
       }
-      if (usernameStatus.available === false) {
+      if (cleanUsername && usernameStatus.available === false) {
         setError(
           usernameStatus.reason ||
             "That username is unavailable. Please choose another."
         );
         return false;
       }
-      if (!googleVerified) {
-        if (!formData.password || formData.password.length < 8) {
-          setError(
-            "Please create a password (at least 8 characters) so you can log in once approved."
-          );
-          return false;
-        }
-        if (formData.password !== formData.confirmPassword) {
-          setError("Password and Confirm Password do not match.");
-          return false;
-        }
-      } else if (formData.password) {
+      if (formData.password) {
         if (formData.password.length < 8) {
-          setError("Your password must be at least 8 characters.");
+          setError("If setting a password, it must be at least 8 characters.");
           return false;
         }
         if (formData.password !== formData.confirmPassword) {
           setError("Password and Confirm Password do not match.");
           return false;
         }
-      }
-    }
-
-    if (step === 2) {
-      if (formData.categories.length === 0) {
-        setError(
-          "Please select at least one primary creative field before continuing."
-        );
-        return false;
-      }
-      if (!formData.headline.trim() || !formData.bio.trim()) {
-        setError(
-          "Please complete your professional headline and creative bio before continuing."
-        );
-        return false;
-      }
-    }
-
-    if (step === 3) {
-      if (!formData.portfolioLink1.trim()) {
-        setError("Please enter your primary portfolio link.");
-        return false;
-      }
-      const firstProj = formerProjects[0];
-      if (!firstProj?.title.trim() || !firstProj?.description.trim()) {
-        setError(
-          "Please include at least one former project title and summary."
-        );
-        return false;
       }
     }
 
@@ -368,12 +326,8 @@ export default function CreativeApplicationPage() {
   };
 
   const handleStepClick = (targetStep: 1 | 2 | 3 | 4) => {
-    if (targetStep < currentStep) {
+    if (targetStep === 1 || validateStep(1)) {
       setError("");
-      setCurrentStep(targetStep);
-      return;
-    }
-    if (targetStep === currentStep + 1 && validateStep(currentStep)) {
       setCurrentStep(targetStep);
     }
   };
@@ -382,7 +336,8 @@ export default function CreativeApplicationPage() {
     e.preventDefault();
     setError("");
 
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) {
+    if (!validateStep(1)) {
+      setCurrentStep(1);
       return;
     }
 
@@ -391,24 +346,21 @@ export default function CreativeApplicationPage() {
       .replace(/^@+/, "")
       .toLowerCase();
 
-    if (!idFrontDoc) {
-      setError(
-        "Please upload a picture of your Means of Identification (Driver's License, International Passport, or NIN) before submitting."
-      );
-      return;
-    }
-
     const validFormerProjects = formerProjects.filter(
       (p) => p.title.trim() || p.description.trim() || p.link.trim()
     );
 
     const supportingDocs = [
-      {
-        id_type: idType,
-        side: "front",
-        filename: idFrontDoc.filename,
-        data_url: idFrontDoc.data_url,
-      },
+      ...(idFrontDoc
+        ? [
+            {
+              id_type: idType,
+              side: "front",
+              filename: idFrontDoc.filename,
+              data_url: idFrontDoc.data_url,
+            },
+          ]
+        : []),
       ...(idBackDoc
         ? [
             {
@@ -445,9 +397,9 @@ export default function CreativeApplicationPage() {
         first_name: formData.firstName,
         last_name: formData.lastName,
         email: formData.email,
-        username: cleanUsername,
+        username: cleanUsername || undefined,
         password: formData.password || undefined,
-        phone: formData.phone,
+        phone: formData.phone.trim() || undefined,
         location: formData.location || undefined,
         professional_headline: formData.headline || undefined,
         bio: formData.bio || undefined,
@@ -722,9 +674,8 @@ export default function CreativeApplicationPage() {
                           placeholder="you@example.com"
                         />
                         <Input
-                          label="Phone Number"
+                          label="Phone Number (Optional)"
                           type="tel"
-                          required
                           value={formData.phone}
                           onChange={(e) =>
                             setFormData({ ...formData, phone: e.target.value })
@@ -732,8 +683,7 @@ export default function CreativeApplicationPage() {
                           placeholder="+234 800 000 0000"
                         />
                         <Input
-                          label="Current Location"
-                          required
+                          label="Current Location (Optional)"
                           value={formData.location}
                           onChange={(e) =>
                             setFormData({
@@ -744,11 +694,10 @@ export default function CreativeApplicationPage() {
                           placeholder="City, Country"
                         />
                         <Input
-                          label="Years of Experience"
+                          label="Years of Experience (Optional)"
                           type="number"
                           min={0}
                           max={60}
-                          required
                           value={String(formData.yearsExperience)}
                           onChange={(e) =>
                             setFormData({
@@ -761,8 +710,7 @@ export default function CreativeApplicationPage() {
 
                       <div className="p-4 rounded-2xl glass-pill space-y-2">
                         <Input
-                          label="Choose Your Username (@handle)"
-                          required
+                          label="Choose Your Username (@handle) (Optional)"
                           value={formData.username}
                           onChange={(e) =>
                             setFormData({
@@ -789,8 +737,7 @@ export default function CreativeApplicationPage() {
                             </span>
                           ) : (
                             <span className="text-[#77738D]">
-                              3–30 chars (lowercase letters, numbers, dots,
-                              underscores, hyphens)
+                              3–30 chars (auto-generated upon approval if left blank)
                             </span>
                           )}
                           <span className="text-[#7952F5] font-semibold">
@@ -803,9 +750,7 @@ export default function CreativeApplicationPage() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#171526]">
                             <Lock className="w-3.5 h-3.5 text-[#7952F5]" />
-                            {googleVerified
-                              ? "Set an Account Password (Optional)"
-                              : "Create Your Account Password *"}
+                            Set an Account Password (Optional)
                           </span>
                           <button
                             type="button"
@@ -825,13 +770,8 @@ export default function CreativeApplicationPage() {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <Input
-                            label={
-                              googleVerified
-                                ? "Password (Optional, min 8 chars)"
-                                : "Password (min 8 chars)"
-                            }
+                            label="Password (Optional, min 8 chars)"
                             type={showPassword ? "text" : "password"}
-                            required={!googleVerified}
                             value={formData.password}
                             onChange={(e) =>
                               setFormData({
@@ -844,7 +784,6 @@ export default function CreativeApplicationPage() {
                           <Input
                             label="Confirm Password"
                             type={showPassword ? "text" : "password"}
-                            required={!googleVerified || Boolean(formData.password)}
                             value={formData.confirmPassword}
                             onChange={(e) =>
                               setFormData({
@@ -879,8 +818,7 @@ export default function CreativeApplicationPage() {
                       </h3>
 
                       <Input
-                        label="Professional Headline"
-                        required
+                        label="Professional Headline (Optional)"
                         value={formData.headline}
                         onChange={(e) =>
                           setFormData({
@@ -893,7 +831,7 @@ export default function CreativeApplicationPage() {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-2">
-                          Select Your Primary Creative Fields *
+                          Select Your Primary Creative Fields (Optional)
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           {CREATIVE_INDUSTRY_CATEGORIES.map((category) => {
@@ -1051,11 +989,10 @@ export default function CreativeApplicationPage() {
 
                       <div>
                         <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-2">
-                          Bio &amp; Creative Background *
+                          Bio &amp; Creative Background (Optional)
                         </label>
                         <textarea
                           rows={4}
-                          required
                           value={formData.bio}
                           onChange={(e) =>
                             setFormData({ ...formData, bio: e.target.value })
@@ -1083,8 +1020,7 @@ export default function CreativeApplicationPage() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
-                          label="Primary Portfolio Link"
-                          required
+                          label="Primary Portfolio Link (Optional)"
                           type="url"
                           value={formData.portfolioLink1}
                           onChange={(e) =>
@@ -1161,8 +1097,7 @@ export default function CreativeApplicationPage() {
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                               <Input
-                                label="Project Title"
-                                required={idx === 0}
+                                label="Project Title (Optional)"
                                 value={proj.title}
                                 onChange={(e) =>
                                   handleProjectChange(
@@ -1199,11 +1134,10 @@ export default function CreativeApplicationPage() {
 
                             <div>
                               <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-1">
-                                Project Summary {idx === 0 ? "*" : ""}
+                                Project Summary (Optional)
                               </label>
                               <textarea
                                 rows={2}
-                                required={idx === 0}
                                 value={proj.description}
                                 onChange={(e) =>
                                   handleProjectChange(
@@ -1289,7 +1223,7 @@ export default function CreativeApplicationPage() {
                           {/* Front Picture */}
                           <div className="p-4 rounded-2xl bg-white/85 border border-dashed border-[#7952F5]/45 text-center">
                             <p className="text-xs font-bold text-[#171526] mb-1">
-                              Front of {idType} *
+                              Front of {idType} (Optional)
                             </p>
                             <p className="text-[11px] text-[#77738D] mb-3">
                               Clear photo (JPG/PNG) showing photo &amp; details
@@ -1417,15 +1351,25 @@ export default function CreativeApplicationPage() {
                   )}
 
                   {currentStep < 4 ? (
-                    <Button
-                      type="button"
-                      variant="navy"
-                      size="lg"
-                      onClick={handleNextStep}
-                    >
-                      Continue to {STEPS[currentStep].label}{" "}
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-3 justify-end">
+                      <Button
+                        type="submit"
+                        variant="gradient"
+                        size="lg"
+                        isLoading={isSubmitting}
+                      >
+                        Submit Now
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="navy"
+                        size="lg"
+                        onClick={handleNextStep}
+                      >
+                        Continue to {STEPS[currentStep].label}{" "}
+                        <ArrowRight className="w-4 h-4" />
+                      </Button>
+                    </div>
                   ) : (
                     <Button
                       type="submit"

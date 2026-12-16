@@ -222,11 +222,10 @@ export default function ClientApplicationPage() {
       if (
         !formData.firstName.trim() ||
         !formData.lastName.trim() ||
-        !formData.email.trim() ||
-        !formData.phone.trim()
+        !formData.email.trim()
       ) {
         setError(
-          "Please fill in the representative first name, last name, work email, and phone number."
+          "Please fill in your First Name, Last Name, and Work Email."
         );
         return false;
       }
@@ -234,59 +233,26 @@ export default function ClientApplicationPage() {
         .trim()
         .replace(/^@+/, "")
         .toLowerCase();
-      if (!cleanUsername || cleanUsername.length < 3) {
-        setError("Please choose a username (at least 3 characters).");
+      if (cleanUsername && cleanUsername.length < 3) {
+        setError("If choosing a username, please enter at least 3 characters.");
         return false;
       }
-      if (usernameStatus.available === false) {
+      if (cleanUsername && usernameStatus.available === false) {
         setError(
           usernameStatus.reason ||
             "That username is unavailable. Please choose another."
         );
         return false;
       }
-      if (!googleVerified) {
-        if (!formData.password || formData.password.length < 8) {
-          setError(
-            "Please create a password (at least 8 characters) so you can log in once approved."
-          );
-          return false;
-        }
-        if (formData.password !== formData.confirmPassword) {
-          setError("Password and Confirm Password do not match.");
-          return false;
-        }
-      } else if (formData.password) {
+      if (formData.password) {
         if (formData.password.length < 8) {
-          setError("Your password must be at least 8 characters.");
+          setError("If setting a password, it must be at least 8 characters.");
           return false;
         }
         if (formData.password !== formData.confirmPassword) {
           setError("Password and Confirm Password do not match.");
           return false;
         }
-      }
-    }
-
-    if (step === 2) {
-      if (
-        !formData.organisationName.trim() ||
-        !formData.website.trim() ||
-        !formData.location.trim()
-      ) {
-        setError(
-          "Please provide your organisation name, website/portfolio URL, and headquarters location."
-        );
-        return false;
-      }
-    }
-
-    if (step === 3) {
-      if (!formData.intendedUse.trim()) {
-        setError(
-          "Please describe the creative talents or roles you are looking to hire."
-        );
-        return false;
       }
     }
 
@@ -303,12 +269,8 @@ export default function ClientApplicationPage() {
   };
 
   const handleStepClick = (targetStep: 1 | 2 | 3 | 4) => {
-    if (targetStep < currentStep) {
+    if (targetStep === 1 || validateStep(1)) {
       setError("");
-      setCurrentStep(targetStep);
-      return;
-    }
-    if (targetStep === currentStep + 1 && validateStep(currentStep)) {
       setCurrentStep(targetStep);
     }
   };
@@ -317,7 +279,8 @@ export default function ClientApplicationPage() {
     e.preventDefault();
     setError("");
 
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3)) {
+    if (!validateStep(1)) {
+      setCurrentStep(1);
       return;
     }
 
@@ -326,24 +289,21 @@ export default function ClientApplicationPage() {
       .replace(/^@+/, "")
       .toLowerCase();
 
-    if (!idFrontDoc) {
-      setError(
-        "Please upload a picture of your Means of Identification (Driver's License, International Passport, or NIN) before submitting."
-      );
-      return;
-    }
-
     const validFormerProjects = formerProjects.filter(
       (p) => p.title.trim() || p.description.trim() || p.link.trim()
     );
 
     const supportingDocs = [
-      {
-        id_type: idType,
-        side: "front",
-        filename: idFrontDoc.filename,
-        data_url: idFrontDoc.data_url,
-      },
+      ...(idFrontDoc
+        ? [
+            {
+              id_type: idType,
+              side: "front",
+              filename: idFrontDoc.filename,
+              data_url: idFrontDoc.data_url,
+            },
+          ]
+        : []),
       ...(idBackDoc
         ? [
             {
@@ -362,10 +322,10 @@ export default function ClientApplicationPage() {
         first_name: formData.firstName,
         last_name: formData.lastName,
         email: formData.email,
-        username: cleanUsername,
+        username: cleanUsername || undefined,
         password: formData.password || undefined,
-        phone: formData.phone,
-        organisation_name: formData.organisationName,
+        phone: formData.phone.trim() || undefined,
+        organisation_name: formData.organisationName.trim() || undefined,
         industry: formData.industry,
         website: formData.website || undefined,
         company_size: formData.companySize,
@@ -625,9 +585,8 @@ export default function ClientApplicationPage() {
                           placeholder="you@yourcompany.com"
                         />
                         <Input
-                          label="Phone Number"
+                          label="Phone Number (Optional)"
                           type="tel"
-                          required
                           value={formData.phone}
                           onChange={(e) =>
                             setFormData({ ...formData, phone: e.target.value })
@@ -638,8 +597,7 @@ export default function ClientApplicationPage() {
 
                       <div className="p-4 rounded-2xl glass-pill space-y-2">
                         <Input
-                          label="Choose Your Username (@handle)"
-                          required
+                          label="Choose Your Username (@handle) (Optional)"
                           value={formData.username}
                           onChange={(e) =>
                             setFormData({
@@ -666,8 +624,7 @@ export default function ClientApplicationPage() {
                             </span>
                           ) : (
                             <span className="text-[#77738D]">
-                              3–30 chars (lowercase letters, numbers, dots,
-                              underscores, hyphens)
+                              3–30 chars (auto-generated upon approval if left blank)
                             </span>
                           )}
                           <span className="text-[#7952F5] font-semibold">
@@ -681,9 +638,7 @@ export default function ClientApplicationPage() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#171526]">
                             <Lock className="w-3.5 h-3.5 text-[#7952F5]" />
-                            {googleVerified
-                              ? "Set an Account Password (Optional)"
-                              : "Create Your Account Password *"}
+                            Set an Account Password (Optional)
                           </span>
                           <button
                             type="button"
@@ -703,13 +658,8 @@ export default function ClientApplicationPage() {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <Input
-                            label={
-                              googleVerified
-                                ? "Password (Optional, min 8 chars)"
-                                : "Password (min 8 chars)"
-                            }
+                            label="Password (Optional, min 8 chars)"
                             type={showPassword ? "text" : "password"}
-                            required={!googleVerified}
                             value={formData.password}
                             onChange={(e) =>
                               setFormData({
@@ -722,7 +672,6 @@ export default function ClientApplicationPage() {
                           <Input
                             label="Confirm Password"
                             type={showPassword ? "text" : "password"}
-                            required={!googleVerified || Boolean(formData.password)}
                             value={formData.confirmPassword}
                             onChange={(e) =>
                               setFormData({
@@ -757,8 +706,7 @@ export default function ClientApplicationPage() {
                       </h3>
 
                       <Input
-                        label="Company / Studio Name"
-                        required
+                        label="Company / Studio Name (Optional)"
                         value={formData.organisationName}
                         onChange={(e) =>
                           setFormData({
@@ -847,9 +795,8 @@ export default function ClientApplicationPage() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
-                          label="Website / Portfolio URL"
+                          label="Website / Portfolio URL (Optional)"
                           type="url"
-                          required
                           value={formData.website}
                           onChange={(e) =>
                             setFormData({
@@ -874,8 +821,7 @@ export default function ClientApplicationPage() {
                       </div>
 
                       <Input
-                        label="Headquarters Location"
-                        required
+                        label="Headquarters Location (Optional)"
                         value={formData.location}
                         onChange={(e) =>
                           setFormData({
@@ -905,11 +851,10 @@ export default function ClientApplicationPage() {
                       <div>
                         <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-2">
                           What creative talents or roles are you looking to
-                          hire? *
+                          hire? (Optional)
                         </label>
                         <textarea
                           rows={3}
-                          required
                           value={formData.intendedUse}
                           onChange={(e) =>
                             setFormData({
@@ -1219,15 +1164,25 @@ export default function ClientApplicationPage() {
                   )}
 
                   {currentStep < 4 ? (
-                    <Button
-                      type="button"
-                      variant="navy"
-                      size="lg"
-                      onClick={handleNextStep}
-                    >
-                      Continue to {STEPS[currentStep].label}{" "}
-                      <ArrowRight className="w-4 h-4" />
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-3 justify-end">
+                      <Button
+                        type="submit"
+                        variant="gradient"
+                        size="lg"
+                        isLoading={isSubmitting}
+                      >
+                        Submit Now
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="navy"
+                        size="lg"
+                        onClick={handleNextStep}
+                      >
+                        Continue to {STEPS[currentStep].label}{" "}
+                        <ArrowRight className="w-4 h-4" />
+                      </Button>
+                    </div>
                   ) : (
                     <Button
                       type="submit"

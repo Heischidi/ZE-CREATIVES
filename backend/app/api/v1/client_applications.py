@@ -31,7 +31,7 @@ class ClientApplicationCreate(BaseModel):
     username: Optional[str] = Field(None, min_length=3, max_length=30)
     password: Optional[str] = Field(None, min_length=8, max_length=128)
     phone: Optional[str] = None
-    organisation_name: str = Field(min_length=1, max_length=200)
+    organisation_name: Optional[str] = Field(None, max_length=200)
     industry: Optional[str] = None
     website: Optional[str] = None
     company_size: Optional[str] = None
@@ -94,6 +94,10 @@ async def submit_client_application(payload: ClientApplicationCreate, db: DBSess
             )
 
     hashed_pw = get_password_hash(payload.password) if payload.password else None
+    resolved_org_name = (
+        (payload.organisation_name or "").strip()
+        or f"{payload.first_name.strip()} {payload.last_name.strip()}"
+    )
 
     app_obj = ClientApplication(
         first_name=payload.first_name.strip(),
@@ -102,7 +106,7 @@ async def submit_client_application(payload: ClientApplicationCreate, db: DBSess
         username=clean_username,
         hashed_password=hashed_pw,
         phone=payload.phone,
-        organisation_name=payload.organisation_name.strip(),
+        organisation_name=resolved_org_name,
         industry=payload.industry,
         website=payload.website,
         company_size=payload.company_size,
