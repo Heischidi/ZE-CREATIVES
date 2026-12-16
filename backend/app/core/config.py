@@ -35,13 +35,14 @@ class Settings(BaseSettings):
     EXTRA_ALLOWED_ORIGINS: str = ""
 
     # Email
+    BREVO_API_KEY: Optional[str] = None
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 587
     SMTP_USER: Optional[str] = None
     SMTP_PASSWORD: Optional[str] = None
     SMTP_TLS: bool = True
     EMAIL_FROM: str = "noreply@zecreatives.com"
-    EMAIL_FROM_NAME: str = "Ze: Creatives"
+    EMAIL_FROM_NAME: str = "Zë | Creatives Studio"
 
     # S3-compatible Storage
     S3_ENDPOINT_URL: Optional[str] = None
@@ -108,10 +109,12 @@ class Settings(BaseSettings):
             "FRONTEND_URL",
             "EXTRA_ALLOWED_ORIGINS",
             "ENVIRONMENT",
+            "BREVO_API_KEY",
             "SMTP_HOST",
             "SMTP_USER",
             "SMTP_PASSWORD",
             "EMAIL_FROM",
+            "EMAIL_FROM_NAME",
             "S3_ENDPOINT_URL",
             "S3_ACCESS_KEY",
             "S3_SECRET_KEY",

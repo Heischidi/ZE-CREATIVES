@@ -807,6 +807,34 @@ async def update_platform_setting(key: str, payload: SettingUpdate, db: DBSessio
     return {"message": f"Setting '{key}' updated."}
 
 
+class TestEmailRequest(BaseModel):
+    to_email: Optional[EmailStr] = None
+
+
+@router.get("/email-status")
+async def get_email_status(admin: AdminUser):
+    return {
+        "enabled": email_service.enabled,
+        "provider": email_service.provider,
+        "email_from": settings.EMAIL_FROM,
+        "email_from_name": settings.EMAIL_FROM_NAME,
+    }
+
+
+@router.post("/test-email")
+async def send_admin_test_email(
+    admin: AdminUser,
+    payload: Optional[TestEmailRequest] = None,
+):
+    target_email = str(payload.to_email) if payload and payload.to_email else admin.email
+    sent = await email_service.send_test_email(target_email)
+    return {
+        "sent": sent,
+        "provider": email_service.provider,
+        "to": target_email,
+    }
+
+
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
 def _format_user(user: User, detailed: bool = False) -> dict:

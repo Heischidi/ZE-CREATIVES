@@ -124,8 +124,9 @@ async def submit_creative_application(payload: CreativeApplicationCreate, db: DB
     db.add(application)
     await db.flush()
 
+    email_sent = False
     try:
-        await email_service.send_application_received(
+        email_sent = await email_service.send_application_received(
             application.email, application.first_name, role="creative"
         )
     except Exception as exc:
@@ -134,6 +135,7 @@ async def submit_creative_application(payload: CreativeApplicationCreate, db: DB
     return {
         "message": "Application submitted for vetting. You will receive an email once our team reviews your details.",
         "application_id": str(application.id),
+        "email_sent": email_sent,
     }
 
 
@@ -368,11 +370,9 @@ async def review_creative_application(
         )
         await db.flush()
 
+        email_sent = False
         try:
-            await email_service.send_application_status(
-                app.email, app.first_name, "approved", role="creative"
-            )
-            await email_service.send_invitation(
+            email_sent = await email_service.send_invitation(
                 app.email,
                 app.first_name,
                 raw_token,
@@ -390,6 +390,7 @@ async def review_creative_application(
             "username": new_user.username,
             "member_id": new_user.member_id,
             "activation_url": activation_url,
+            "email_sent": email_sent,
         }
 
     elif payload.action == "under_review":
@@ -426,20 +427,39 @@ async def review_creative_application(
         )
         await db.flush()
 
+        email_sent = False
         try:
-            await email_service.send_application_status(
+            email_sent = await email_service.send_application_status(
                 app.email, app.first_name, "rejected", reason=app.rejection_reason, role="creative"
             )
         except Exception as exc:
             logger.warning(f"Failed to send creative rejection email: {exc}")
 
-        return {"message": "Creative application rejected and applicant notified."}
+        return {
+            "message": "Creative application rejected and applicant notified.",
+            "email_sent": email_sent,
+        }
 
     elif payload.action == "request_info":
         app.status = CreativeApplicationStatus.MORE_INFO_REQUESTED
+        info_note = payload.rejection_reason or payload.notes
         if payload.rejection_reason:
             app.rejection_reason = payload.rejection_reason
-        return {"message": "Application marked as needing more information."}
+        email_sent = False
+        try:
+            email_sent = await email_service.send_application_status(
+                app.email,
+                app.first_name,
+                "more_info_requested",
+                reason=info_note,
+                role="creative",
+            )
+        except Exception as exc:
+            logger.warning(f"Failed to send creative info request email: {exc}")
+        return {
+            "message": "Application marked as needing more information.",
+            "email_sent": email_sent,
+        }
 
     else:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid action.")

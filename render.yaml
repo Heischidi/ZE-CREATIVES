@@ -24,6 +24,12 @@ services:
         sync: false
       - key: EXTRA_ALLOWED_ORIGINS # optional, comma-separated
         sync: false
+      - key: BREVO_API_KEY # Brevo HTTPS API key (xkeysib-...)
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        value: "Zë | Creatives Studio"
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
@@ -31,7 +37,5 @@ services:
       - key: SMTP_USER
         sync: false
       - key: SMTP_PASSWORD
-        sync: false
-      - key: EMAIL_FROM
         sync: false
 
