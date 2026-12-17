@@ -108,6 +108,36 @@ function getOrCreateVisitorToken(): string {
   return generated;
 }
 
+function extractApiError(err: any, fallback: string): string {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg);
+  return fallback;
+}
+
+async function withTransientRetry<T>(
+  fn: () => Promise<T>,
+  maxRetries = 2
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err: any) {
+      lastError = err;
+      const statusCode = err?.response?.status;
+      const isTransient = !err?.response || statusCode >= 500;
+      if (!isTransient || attempt === maxRetries) {
+        throw err;
+      }
+      await new Promise((resolve) =>
+        setTimeout(resolve, 1500 * (attempt + 1))
+      );
+    }
+  }
+  throw lastError;
+}
+
 export function ExploreWriteupsFeed({
   highlightPostId,
 }: {
@@ -316,22 +346,32 @@ export function ExploreWriteupsFeed({
       .filter(Boolean)
       .slice(0, 8);
 
+    const fallbackAuthorName =
+      isAuthenticated && user
+        ? `${user.first_name || ""} ${user.last_name || ""}`.trim() ||
+          user.email
+        : guestName.trim();
+    const fallbackAuthorHandle =
+      isAuthenticated && user
+        ? user.username || undefined
+        : postAuthorHandle.trim() || undefined;
+    const fallbackAuthorRole =
+      isAuthenticated && user ? user.role : guestRole;
+
     setIsPublishing(true);
     try {
-      const res = await communityApi.createPost({
-        title: postTitle.trim(),
-        subtitle: postSubtitle.trim() || undefined,
-        body: postBody.trim(),
-        topic: postTopic,
-        tags: parsedTags,
-        ...(isAuthenticated
-          ? {}
-          : {
-              author_name: guestName.trim(),
-              author_handle: postAuthorHandle.trim() || undefined,
-              author_role: guestRole,
-            }),
-      });
+      const res = await withTransientRetry(() =>
+        communityApi.createPost({
+          title: postTitle.trim(),
+          subtitle: postSubtitle.trim() || undefined,
+          body: postBody.trim(),
+          topic: postTopic,
+          tags: parsedTags,
+          author_name: fallbackAuthorName,
+          author_handle: fallbackAuthorHandle,
+          author_role: fallbackAuthorRole,
+        })
+      );
       const created = res.data as CommunityPostItem;
       setPosts((prev) => [created, ...prev]);
       setTotalPosts((prev) => prev + 1);
@@ -342,8 +382,10 @@ export function ExploreWriteupsFeed({
       setComposerOpen(false);
     } catch (err: any) {
       setComposerError(
-        err?.response?.data?.detail ||
+        extractApiError(
+          err,
           "Could not publish your write-up. Please try again."
+        )
       );
     } finally {
       setIsPublishing(false);
@@ -363,17 +405,26 @@ export function ExploreWriteupsFeed({
       localStorage.setItem("ze_guest_author_name", guestName.trim());
     }
 
+    const fallbackAuthorName =
+      isAuthenticated && user
+        ? `${user.first_name || ""} ${user.last_name || ""}`.trim() ||
+          user.email
+        : guestName.trim();
+    const fallbackAuthorHandle =
+      isAuthenticated && user ? user.username || undefined : undefined;
+    const fallbackAuthorRole =
+      isAuthenticated && user ? user.role : guestRole;
+
     setSubmittingComment((prev) => ({ ...prev, [postId]: true }));
     try {
-      const res = await communityApi.addComment(postId, {
-        content,
-        ...(isAuthenticated
-          ? {}
-          : {
-              author_name: guestName.trim(),
-              author_role: guestRole,
-            }),
-      });
+      const res = await withTransientRetry(() =>
+        communityApi.addComment(postId, {
+          content,
+          author_name: fallbackAuthorName,
+          author_handle: fallbackAuthorHandle,
+          author_role: fallbackAuthorRole,
+        })
+      );
       const createdComment = res.data?.comment as CommunityCommentItem | undefined;
       const newCount = res.data?.comments_count;
       if (createdComment) {
@@ -396,7 +447,7 @@ export function ExploreWriteupsFeed({
       setCommentDrafts((prev) => ({ ...prev, [postId]: "" }));
     } catch (err: any) {
       setErrorMsg(
-        err?.response?.data?.detail || "Could not post your comment right now."
+        extractApiError(err, "Could not post your comment right now.")
       );
     } finally {
       setSubmittingComment((prev) => ({ ...prev, [postId]: false }));

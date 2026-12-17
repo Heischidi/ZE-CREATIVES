@@ -17,6 +17,7 @@ engine_kwargs = {"echo": settings.DEBUG}
 if not db_url.startswith("sqlite"):
     engine_kwargs.update({
         "pool_pre_ping": True,
+        "pool_recycle": 240,
         "pool_size": 10,
         "max_overflow": 20,
     })
