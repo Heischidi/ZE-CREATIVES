@@ -79,10 +79,12 @@ const PORTFOLIO_READINESS_OPTIONS = [
   "Still putting my best pieces together",
 ];
 
+const HIRE_CREATIVE_OR_INTERN_TITLE = "Hire a Vetted Creative or Intern";
+
 const CLIENT_NEEDS = [
   {
-    title: "Hire a Vetted Creative",
-    desc: "Post a role or hire a specialist directly",
+    title: HIRE_CREATIVE_OR_INTERN_TITLE,
+    desc: "Post a role or hire a specialist or intern directly",
     icon: Briefcase,
   },
   {
@@ -149,10 +151,10 @@ export function RegistrationWizardModal() {
 
   // Client branch answers
   const [serviceNeed, setServiceNeed] = useState<string>(
-    "Hire a Vetted Creative"
+    HIRE_CREATIVE_OR_INTERN_TITLE
   );
   const [clientDisciplines, setClientDisciplines] = useState<string[]>([]);
-  const [industry, setIndustry] = useState<string>("Tech & SaaS");
+  const [industry, setIndustry] = useState<string>("");
   const [companySize, setCompanySize] = useState<string>("11-50 employees");
   const [timeline, setTimeline] = useState<string>(
     "Immediately (within 2 weeks)"
@@ -170,9 +172,9 @@ export function RegistrationWizardModal() {
       setExperienceLabel("Mid-level (2–4 yrs)");
       setCreativeGoal("Freelance & project contracts");
       setPortfolioReadiness("I have a live portfolio / Behance / Dribbble");
-      setServiceNeed("Hire a Vetted Creative");
+      setServiceNeed(HIRE_CREATIVE_OR_INTERN_TITLE);
       setClientDisciplines([]);
-      setIndustry("Tech & SaaS");
+      setIndustry("");
       setCompanySize("11-50 employees");
       setTimeline("Immediately (within 2 weeks)");
     }
@@ -329,7 +331,7 @@ export function RegistrationWizardModal() {
       role: "client",
       serviceNeed,
       disciplines: clientDisciplines,
-      industry,
+      industry: industry.trim(),
       companySize,
       timeline,
     };
@@ -1075,6 +1077,16 @@ export function RegistrationWizardModal() {
                             type="button"
                             onClick={() => {
                               setServiceNeed(need.title);
+                              if (need.title === HIRE_CREATIVE_OR_INTERN_TITLE) {
+                                if (CLIENT_INDUSTRIES.includes(industry)) {
+                                  setIndustry("");
+                                }
+                              } else if (
+                                !industry ||
+                                !CLIENT_INDUSTRIES.includes(industry)
+                              ) {
+                                setIndustry("Tech & SaaS");
+                              }
                               setStep("client_questions");
                             }}
                             className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] hover:border-[#7957F5] hover:bg-[#E9DFFF]/30 text-left transition-all flex flex-col justify-between"
@@ -1146,17 +1158,27 @@ export function RegistrationWizardModal() {
                         <label className="block text-xs font-bold text-[#171526] mb-1.5">
                           2. Industry
                         </label>
-                        <select
-                          value={industry}
-                          onChange={(e) => setIndustry(e.target.value)}
-                          className="w-full rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] px-3 py-2 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
-                        >
-                          {CLIENT_INDUSTRIES.map((ind) => (
-                            <option key={ind} value={ind}>
-                              {ind}
-                            </option>
-                          ))}
-                        </select>
+                        {serviceNeed === HIRE_CREATIVE_OR_INTERN_TITLE ? (
+                          <input
+                            type="text"
+                            value={industry}
+                            onChange={(e) => setIndustry(e.target.value)}
+                            placeholder="Type your industry (e.g. Fintech, Fashion, Real Estate)..."
+                            className="w-full rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] px-3 py-2 text-xs text-[#171526] placeholder:text-[#777386]/70 outline-none focus:border-[#7957F5]"
+                          />
+                        ) : (
+                          <select
+                            value={industry}
+                            onChange={(e) => setIndustry(e.target.value)}
+                            className="w-full rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] px-3 py-2 text-xs text-[#171526] outline-none focus:border-[#7957F5]"
+                          >
+                            {CLIENT_INDUSTRIES.map((ind) => (
+                              <option key={ind} value={ind}>
+                                {ind}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
 
                       <div>
@@ -1254,7 +1276,7 @@ export function RegistrationWizardModal() {
                       <div className="flex justify-between gap-3">
                         <span className="text-[#777386]">Industry:</span>
                         <span className="font-bold text-[#171526]">
-                          {industry}
+                          {industry.trim() || "Not specified"}
                         </span>
                       </div>
                       <div className="flex justify-between gap-3">

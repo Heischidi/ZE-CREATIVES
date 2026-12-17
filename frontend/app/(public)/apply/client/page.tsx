@@ -68,7 +68,7 @@ export default function ClientApplicationPage() {
     confirmPassword: "",
     phone: "",
     organisationName: "",
-    industry: "Tech & SaaS",
+    industry: "",
     companySize: "11-50 employees",
     website: "",
     portfolioLink: "",
@@ -722,7 +722,8 @@ export default function ClientApplicationPage() {
                           <label className="block text-[11px] font-bold text-[#171526] uppercase tracking-wider mb-1.5">
                             Industry / Domain
                           </label>
-                          <select
+                          <input
+                            type="text"
                             value={formData.industry}
                             onChange={(e) =>
                               setFormData({
@@ -730,35 +731,9 @@ export default function ClientApplicationPage() {
                                 industry: e.target.value,
                               })
                             }
+                            placeholder="Type your industry (e.g. Tech & SaaS, Fashion, Real Estate)..."
                             className="w-full rounded-2xl glass-input px-4 py-3 text-sm"
-                          >
-                            <option value="Tech & SaaS">Tech &amp; SaaS</option>
-                            <option value="Design & Creative Agency">
-                              Design &amp; Creative Agency
-                            </option>
-                            <option value="Agency / Studio">
-                              Agency / Studio
-                            </option>
-                            <option value="Fashion & Luxury">
-                              Fashion &amp; Luxury
-                            </option>
-                            <option value="Media & Entertainment">
-                              Media &amp; Entertainment
-                            </option>
-                            <option value="Consumer Goods">
-                              Consumer Goods
-                            </option>
-                            <option value="Fintech & Web3">
-                              Fintech &amp; Web3
-                            </option>
-                            <option value="Media & Publishing">
-                              Media &amp; Publishing
-                            </option>
-                            <option value="Entertainment & Gaming">
-                              Entertainment &amp; Gaming
-                            </option>
-                            <option value="Other">Other</option>
-                          </select>
+                          />
                         </div>
 
                         <div>
