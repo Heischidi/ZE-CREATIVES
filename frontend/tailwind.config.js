@@ -41,8 +41,8 @@ module.exports = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "'Plus Jakarta Sans'", "system-ui", "sans-serif"],
-        display: ["var(--font-serif-brand)", "'Playfair Display'", "Georgia", "serif"],
-        serif: ["var(--font-serif-brand)", "'Playfair Display'", "Georgia", "serif"],
+        display: ["'Hello Paris'", "var(--font-serif-brand)", "'Cormorant Garamond'", "Georgia", "serif"],
+        serif: ["'Hello Paris'", "var(--font-serif-brand)", "'Cormorant Garamond'", "Georgia", "serif"],
       },
       fontSize: {
         "display-2xl": ["4.5rem", { lineHeight: "1.1", letterSpacing: "-0.02em", fontWeight: "700" }],

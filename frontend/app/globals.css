@@ -4,7 +4,7 @@
 
 :root {
   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-display: var(--font-serif-brand), 'Playfair Display', Georgia, serif;
+  --font-display: 'Hello Paris', var(--font-serif-brand), 'Cormorant Garamond', Georgia, serif;
   --ze-navy: #171526;
   --ze-lavender: #F4F0FF;
   --ze-offwhite: #FCFAFF;
@@ -54,8 +54,8 @@
   }
 
   h1, h2, h3 {
-    @apply text-brand-text font-display font-bold;
-    letter-spacing: -0.02em;
+    @apply text-brand-text font-display font-semibold;
+    letter-spacing: -0.015em;
   }
 
   h4, h5, h6 {
