@@ -450,17 +450,17 @@ export default function HomePage() {
             </div>
 
             {isLoadingData ? (
-              <div className="grid grid-cols-4 sm:grid-cols-1 gap-2 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-1 gap-3 sm:gap-4">
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="glass-panel rounded-2xl sm:rounded-3xl p-2.5 sm:p-6 h-28 sm:h-28 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
+                    className="glass-panel rounded-2xl sm:rounded-3xl p-3 sm:p-6 h-36 sm:h-28 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4"
                   >
-                    <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 flex-1">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-4 flex-1">
                       <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-[#EAE1FF]/80 shrink-0" />
-                      <div className="space-y-1.5 sm:space-y-2 flex-1 w-full max-w-md">
-                        <div className="h-2.5 sm:h-3 w-full sm:w-28 bg-[#EAE1FF]/80 rounded-full" />
-                        <div className="h-3 sm:h-5 w-3/4 sm:w-64 bg-[#EAE1FF]/90 rounded-full mx-auto sm:mx-0" />
+                      <div className="space-y-2 flex-1 w-full max-w-md">
+                        <div className="h-3 w-3/4 sm:w-28 bg-[#EAE1FF]/80 rounded-full" />
+                        <div className="h-4 sm:h-5 w-full sm:w-64 bg-[#EAE1FF]/90 rounded-full" />
                       </div>
                     </div>
                     <div className="hidden sm:block h-9 w-32 bg-[#EAE1FF]/80 rounded-full" />
@@ -468,7 +468,7 @@ export default function HomePage() {
                 ))}
               </div>
             ) : featuredJobs.length > 0 ? (
-              <div className="grid grid-cols-4 sm:grid-cols-1 gap-2 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-1 gap-3 sm:gap-4">
                 {featuredJobs.map((job) => (
                   <OpportunityRowCard key={job.id} job={job} />
                 ))}
@@ -508,23 +508,23 @@ export default function HomePage() {
             </div>
 
             {isLoadingData ? (
-              <div className="grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6 lg:gap-8">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-8">
                 {[1, 2, 3, 4].map((n) => (
                   <div
                     key={n}
-                    className="glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-28 sm:h-96 animate-pulse"
+                    className="glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-48 sm:h-96 animate-pulse"
                   >
-                    <div className="h-16 sm:h-48 bg-[#EAE1FF]/80" />
-                    <div className="p-2 sm:p-6 space-y-1.5 sm:space-y-3">
-                      <div className="h-2.5 sm:h-4 w-full sm:w-36 bg-[#EAE1FF]/90 rounded-full" />
-                      <div className="h-2 sm:h-3 w-3/4 sm:w-48 bg-[#EAE1FF]/70 rounded-full" />
+                    <div className="h-28 sm:h-48 bg-[#EAE1FF]/80" />
+                    <div className="p-3 sm:p-6 space-y-2 sm:space-y-3">
+                      <div className="h-3 sm:h-4 w-full sm:w-36 bg-[#EAE1FF]/90 rounded-full" />
+                      <div className="h-2.5 sm:h-3 w-3/4 sm:w-48 bg-[#EAE1FF]/70 rounded-full" />
                       <div className="hidden sm:block h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
                     </div>
                   </div>
                 ))}
               </div>
             ) : featuredCreatives.length > 0 ? (
-              <div className="grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6 lg:gap-8">
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-8">
                 {featuredCreatives.map((creative) => (
                   <CreativeProfileCard key={creative.id} creative={creative} />
                 ))}
@@ -569,7 +569,7 @@ export default function HomePage() {
                 </Button>
               </div>
 
-              <div className="relative grid grid-cols-4 gap-2 sm:gap-5 lg:gap-6">
+              <div className="relative grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
                 {/* Connecting Gradient Line on Desktop */}
                 <div className="hidden lg:block absolute top-8 left-[12%] right-[12%] h-0.5 bg-gradient-to-r from-[#7952F5]/20 via-[#9B55FF]/50 to-[#7952F5]/20 z-0" />
 
@@ -578,21 +578,21 @@ export default function HomePage() {
                   return (
                     <div
                       key={item.step}
-                      className="relative z-10 glass-panel rounded-2xl sm:rounded-3xl p-2.5 sm:p-6 flex flex-col items-center sm:items-stretch text-center sm:text-left justify-between"
+                      className="relative z-10 glass-panel rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col justify-between"
                     >
                       <div>
-                        <div className="flex items-center justify-center sm:justify-between mb-2 sm:mb-5">
-                          <div className="w-7 h-7 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-[10px] sm:text-sm flex items-center justify-center shadow-[0_8px_20px_rgba(121,82,245,0.28)]">
+                        <div className="flex items-center justify-between mb-3 sm:mb-5">
+                          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-xs sm:text-sm flex items-center justify-center shadow-[0_8px_20px_rgba(121,82,245,0.28)]">
                             {item.step}
                           </div>
-                          <div className="hidden sm:flex w-9 h-9 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] items-center justify-center">
-                            <Icon className="w-4 h-4" />
+                          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl sm:rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] flex items-center justify-center">
+                            <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </div>
                         </div>
-                        <h3 className="text-[10px] sm:text-base font-extrabold text-[#171526] leading-tight sm:mb-2">
+                        <h3 className="text-xs sm:text-base font-extrabold text-[#171526] mb-1.5 sm:mb-2">
                           {item.title}
                         </h3>
-                        <p className="hidden sm:block text-xs text-[#77738D] leading-relaxed">
+                        <p className="text-[11px] sm:text-xs text-[#77738D] leading-relaxed">
                           {item.desc}
                         </p>
                       </div>

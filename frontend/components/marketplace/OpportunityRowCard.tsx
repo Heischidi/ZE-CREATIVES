@@ -74,29 +74,41 @@ export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {
 
   return (
     <>
-      {/* Mobile Compact 4-Up Grid Tile (< sm) */}
+      {/* Mobile Compact 2-Up Grid Card (< sm) */}
       <Link
         href={`/jobs/${job.id}`}
-        className="sm:hidden glass-panel rounded-2xl p-2 flex flex-col items-center text-center justify-between gap-1.5 h-full active:scale-[0.98] transition-transform"
+        className="sm:hidden glass-panel rounded-2xl p-3 flex flex-col justify-between gap-2 h-full active:scale-[0.98] transition-transform"
       >
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] border border-white/80 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
-          {logoUrl ? (
-            <img
-              src={logoUrl}
-              alt={company}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <span className="text-xs font-extrabold text-[#7952F5]">
-              {initials || "Zë"}
-            </span>
-          )}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] border border-white/80 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+              {logoUrl ? (
+                <img
+                  src={logoUrl}
+                  alt={company}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-xs font-extrabold text-[#7952F5]">
+                  {initials || "Zë"}
+                </span>
+              )}
+            </div>
+            {job.work_arrangement && (
+              <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[#7952F5] font-bold text-[9px] truncate">
+                {formatEnumLabel(job.work_arrangement)}
+              </span>
+            )}
+          </div>
+          <p className="text-xs font-extrabold text-[#171526] leading-snug line-clamp-2">
+            {job.title}
+          </p>
+          <p className="text-[10.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1">
+            {company}
+          </p>
         </div>
-        <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-2 w-full">
-          {job.title}
-        </p>
-        <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
-          {company}
+        <p className="text-[10px] font-bold text-[#171526] pt-1.5 border-t border-[#EAE1FF]/70 line-clamp-1">
+          {formatSalary(job)}
         </p>
       </Link>
 

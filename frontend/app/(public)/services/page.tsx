@@ -86,10 +86,10 @@ export default function ServicesByZePage() {
     <div className="min-h-screen flex flex-col ambient-mesh-bg text-[#171526]">
       <Navbar />
 
-      <main className="flex-1 pt-28 sm:pt-32 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      <main className="flex-1 pt-[84px] sm:pt-32 pb-12 sm:pb-20">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-10">
           {/* Hero / Editorial Overview */}
-          <GlassCard variant="strong" className="p-7 sm:p-11 relative overflow-hidden">
+          <GlassCard variant="strong" className="p-5 sm:p-11 relative overflow-hidden">
             <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#9B55FF]/15 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-[#EAE1FF]/80 blur-3xl" />
 
@@ -179,9 +179,9 @@ export default function ServicesByZePage() {
               </Link>
             </div>
 
-            {/* Mobile 4-Per-Line Service Grid + Selected Detail Drawer (< sm) */}
+            {/* Mobile 2-Per-Line Service Grid + Selected Detail Drawer (< sm) */}
             <div className="sm:hidden space-y-4">
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 {SERVICES_BY_ZE_CATEGORIES.map((cat, idx) => {
                   const Icon = CATEGORY_ICONS[idx % CATEGORY_ICONS.length];
                   const isActive = cat.code === activeMobileService.code;
@@ -190,23 +190,25 @@ export default function ServicesByZePage() {
                       key={cat.code}
                       type="button"
                       onClick={() => setMobileActiveServiceCode(cat.code)}
-                      className={`p-2 rounded-2xl border text-center flex flex-col items-center justify-between gap-1.5 transition-all ${
+                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between gap-2 transition-all ${
                         isActive
                           ? "bg-[#EAE1FF] border-[#7952F5] text-[#171526] ring-1 ring-[#7952F5]/30 shadow-sm"
                           : "glass-panel border-white/80 text-[#77738D]"
                       }`}
                     >
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${
-                          isActive
-                            ? "bg-[#7952F5] text-white"
-                            : "bg-[#F4F0FF] text-[#7952F5]"
-                        }`}
-                      >
-                        {cat.code}
-                      </span>
-                      <Icon className="w-4 h-4 text-[#7952F5] shrink-0" />
-                      <span className="text-[9px] font-extrabold leading-tight line-clamp-2 text-[#171526]">
+                      <div className="flex items-center justify-between w-full">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                            isActive
+                              ? "bg-[#7952F5] text-white"
+                              : "bg-[#F4F0FF] text-[#7952F5]"
+                          }`}
+                        >
+                          {cat.code}
+                        </span>
+                        <Icon className="w-4 h-4 text-[#7952F5] shrink-0" />
+                      </div>
+                      <span className="text-xs font-extrabold leading-snug line-clamp-2 text-[#171526]">
                         {cat.title}
                       </span>
                     </button>
@@ -355,20 +357,20 @@ export default function ServicesByZePage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-4 gap-2 sm:gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
               {HOW_IT_WORKS_STEPS.map((item) => (
                 <div
                   key={item.step}
-                  className="glass-panel rounded-2xl sm:rounded-3xl p-2.5 sm:p-5 flex flex-col items-center sm:items-stretch text-center sm:text-left justify-between"
+                  className="glass-panel rounded-2xl sm:rounded-3xl p-4 sm:p-5 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-[10px] sm:text-xs flex items-center justify-center mb-2 sm:mb-4 mx-auto sm:mx-0 shadow-sm">
+                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-xs flex items-center justify-center mb-3 sm:mb-4 shadow-sm">
                       {item.step}
                     </div>
-                    <h3 className="text-[10px] sm:text-base font-extrabold text-[#171526] leading-tight sm:mb-1.5">
+                    <h3 className="text-xs sm:text-base font-extrabold text-[#171526] mb-1.5">
                       {item.title}
                     </h3>
-                    <p className="hidden sm:block text-xs text-[#77738D] leading-relaxed">
+                    <p className="text-[11px] sm:text-xs text-[#77738D] leading-relaxed">
                       {item.desc}
                     </p>
                   </div>

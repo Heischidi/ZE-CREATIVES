@@ -280,51 +280,54 @@ function CreativesDirectoryContent() {
     <div className="min-h-screen flex flex-col ambient-mesh-bg text-[#171526]">
       <Navbar />
 
-      <main className="flex-1 pt-28 sm:pt-32 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Editorial Directory Header */}
-          <GlassCard variant="strong" className="p-6 sm:p-10 mb-8">
-            <Badge variant="secondary" className="mb-3 gap-1.5">
+      <main className="flex-1 pt-[84px] sm:pt-32 pb-12 sm:pb-20">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          {/* Editorial Directory Header (compact on phones so cards show higher) */}
+          <GlassCard
+            variant="strong"
+            className="p-4 sm:p-10 mb-4 sm:mb-8 rounded-2xl sm:rounded-3xl"
+          >
+            <Badge variant="secondary" className="hidden sm:inline-flex mb-3 gap-1.5">
               <Sparkles className="w-3.5 h-3.5" /> Exclusive Vetted Roster
             </Badge>
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-              <div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold text-[#171526] tracking-tight">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-4xl font-extrabold text-[#171526] tracking-tight leading-tight">
                   Discover Vetted{" "}
                   <span className="gradient-text-violet">Creative Minds</span>
                 </h1>
-                <p className="mt-2 text-sm sm:text-base text-[#77738D] max-w-2xl">
+                <p className="hidden sm:block mt-2 text-base text-[#77738D] max-w-2xl">
                   Explore portfolio-driven specialists individually vetted for
                   technical mastery, storytelling, and studio delivery.
                 </p>
               </div>
-              <div className="text-xs font-bold text-[#7952F5] bg-[#F4F0FF] border border-[#EAE1FF] px-4 py-2 rounded-full self-start lg:self-auto">
-                {filteredCreatives.length} verified creatives
+              <div className="text-[10px] sm:text-xs font-bold text-[#7952F5] bg-[#F4F0FF] border border-[#EAE1FF] px-2.5 py-1 sm:px-4 sm:py-2 rounded-full whitespace-nowrap shrink-0">
+                {filteredCreatives.length} verified
               </div>
             </div>
 
-            <div className="mt-6 flex flex-col sm:flex-row gap-3">
+            <div className="mt-3 sm:mt-6 flex flex-row items-center gap-2 sm:gap-3">
               <div className="flex-1 relative">
-                <Search className="w-4 h-4 text-[#7952F5] absolute left-4 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#7952F5] absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by creative name, @username, Zë ID, or specialism..."
-                  className="w-full pl-11 pr-4 py-3 rounded-full glass-input text-sm"
+                  placeholder="Search name, @handle, Zë ID..."
+                  className="w-full pl-9 sm:pl-11 pr-3 sm:pr-4 py-2 sm:py-3 rounded-full glass-input text-xs sm:text-sm"
                 />
               </div>
               <Button
                 type="button"
                 variant="glass"
-                size="md"
+                size="sm"
                 onClick={() => setMobileFiltersOpen(true)}
-                className="lg:hidden shrink-0"
+                className="lg:hidden shrink-0 px-3 py-2 text-xs"
               >
-                <SlidersHorizontal className="w-4 h-4 text-[#7952F5]" />
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#7952F5]" />
                 Filters
                 {activeFilterCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#7952F5] text-white text-[10px] font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#7952F5] text-white text-[10px] font-bold">
                     {activeFilterCount}
                   </span>
                 )}
@@ -356,23 +359,23 @@ function CreativesDirectoryContent() {
               )}
 
               {isLoading ? (
-                <div className="grid grid-cols-4 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-6">
+                <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div
                       key={n}
-                      className="glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-28 sm:h-96 animate-pulse"
+                      className="glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-48 sm:h-96 animate-pulse"
                     >
-                      <div className="h-16 sm:h-48 bg-[#EAE1FF]/80" />
-                      <div className="p-2 sm:p-6 space-y-1.5 sm:space-y-3">
-                        <div className="h-2.5 sm:h-4 w-full sm:w-36 bg-[#EAE1FF]/90 rounded-full" />
-                        <div className="h-2 sm:h-3 w-3/4 sm:w-48 bg-[#EAE1FF]/70 rounded-full" />
+                      <div className="h-28 sm:h-48 bg-[#EAE1FF]/80" />
+                      <div className="p-3 sm:p-6 space-y-2 sm:space-y-3">
+                        <div className="h-3 sm:h-4 w-full sm:w-36 bg-[#EAE1FF]/90 rounded-full" />
+                        <div className="h-2.5 sm:h-3 w-3/4 sm:w-48 bg-[#EAE1FF]/70 rounded-full" />
                         <div className="hidden sm:block h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
                       </div>
                     </div>
                   ))}
                 </div>
               ) : filteredCreatives.length > 0 ? (
-                <div className="grid grid-cols-4 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-6">
+                <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6">
                   {filteredCreatives.map((creative) => (
                     <CreativeProfileCard key={creative.id} creative={creative} />
                   ))}

@@ -1645,8 +1645,8 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Mobile 4-Per-Line Verified Creatives Grid (< sm) */}
-              <div className="grid grid-cols-4 gap-2 sm:hidden">
+              {/* Mobile 2-Per-Line Verified Creatives Grid (< sm) */}
+              <div className="grid grid-cols-2 gap-2.5 sm:hidden">
                 {filteredCreativesRoster.map((cr) => {
                   const initials = cr.name
                     .split(" ")
@@ -1659,12 +1659,12 @@ export default function AdminDashboardPage() {
                       key={cr.user_id}
                       type="button"
                       onClick={() => setSelectedCreativeProfile(cr)}
-                      className="p-2 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-1.5 active:scale-[0.98] transition-transform"
+                      className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
                     >
-                      <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#7957F5] to-[#9B55FF] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                      <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#7957F5] to-[#9B55FF] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
                         {initials || "C"}
                         <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
                             cr.status === "active"
                               ? "bg-emerald-500"
                               : cr.status === "suspended"
@@ -1673,11 +1673,14 @@ export default function AdminDashboardPage() {
                           }`}
                         />
                       </div>
-                      <span className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                      <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
                         {cr.name}
                       </span>
-                      <span className="text-[8.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                      <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
                         {cr.username ? `@${cr.username}` : cr.member_id || cr.status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
+                        {cr.status}
                       </span>
                     </button>
                   );
@@ -1873,8 +1876,8 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Mobile 4-Per-Line Clients Roster Grid (< sm) */}
-              <div className="grid grid-cols-4 gap-2 sm:hidden">
+              {/* Mobile 2-Per-Line Clients Roster Grid (< sm) */}
+              <div className="grid grid-cols-2 gap-2.5 sm:hidden">
                 {filteredClientsRoster.map((cl) => {
                   const displayName = cl.organisation_name || cl.contact_name;
                   const initials = displayName
@@ -1888,12 +1891,12 @@ export default function AdminDashboardPage() {
                       key={cl.user_id}
                       type="button"
                       onClick={() => setSelectedClientProfile(cl)}
-                      className="p-2 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-1.5 active:scale-[0.98] transition-transform"
+                      className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
                     >
-                      <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#171526] to-[#7957F5] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                      <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#171526] to-[#7957F5] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
                         {initials || "CL"}
                         <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
                             cl.status === "active"
                               ? "bg-emerald-500"
                               : cl.status === "suspended"
@@ -1902,11 +1905,14 @@ export default function AdminDashboardPage() {
                           }`}
                         />
                       </div>
-                      <span className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                      <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
                         {displayName}
                       </span>
-                      <span className="text-[8.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                      <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
                         {cl.username ? `@${cl.username}` : cl.member_id || cl.status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
+                        {cl.status}
                       </span>
                     </button>
                   );

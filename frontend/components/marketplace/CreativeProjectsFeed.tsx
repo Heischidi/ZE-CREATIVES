@@ -209,7 +209,7 @@ export function CreativeProjectsFeed() {
           className={
             viewMode === "stream"
               ? "max-w-2xl mx-auto space-y-6"
-              : "grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6"
+              : "grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6"
           }
         >
           {[1, 2, 3, 4].map((n) => (
@@ -218,19 +218,19 @@ export function CreativeProjectsFeed() {
               className={
                 viewMode === "stream"
                   ? "glass-panel rounded-[2rem] overflow-hidden h-[420px] animate-pulse"
-                  : "glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-28 sm:h-80 animate-pulse"
+                  : "glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-48 sm:h-80 animate-pulse"
               }
             >
               <div
                 className={
                   viewMode === "stream"
                     ? "h-64 bg-[#EAE1FF]/80"
-                    : "h-16 sm:h-48 bg-[#EAE1FF]/80"
+                    : "h-28 sm:h-48 bg-[#EAE1FF]/80"
                 }
               />
-              <div className="p-2 sm:p-6 space-y-1.5 sm:space-y-3">
-                <div className="h-2.5 sm:h-4 w-full sm:w-48 bg-[#EAE1FF]/90 rounded-full" />
-                <div className="h-2 sm:h-3 w-3/4 sm:w-full bg-[#EAE1FF]/70 rounded-full" />
+              <div className="p-3 sm:p-6 space-y-2 sm:space-y-3">
+                <div className="h-3 sm:h-4 w-full sm:w-48 bg-[#EAE1FF]/90 rounded-full" />
+                <div className="h-2.5 sm:h-3 w-3/4 sm:w-full bg-[#EAE1FF]/70 rounded-full" />
               </div>
             </div>
           ))}
@@ -454,20 +454,20 @@ export function CreativeProjectsFeed() {
           })}
         </div>
       ) : (
-        /* Grid Gallery Mode (4-per-line compact tiles on phones, 2-3 cols on larger screens) */
-        <div className="grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6">
+        /* Grid Gallery Mode (2-per-line cards on phones, 2-3 cols on larger screens) */
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
           {projects.map((proj) => (
             <React.Fragment key={proj.id}>
-              {/* Mobile 4-up compact tile */}
+              {/* Mobile 2-up card */}
               <Link
                 href={
                   proj.creative_id
                     ? `/creatives/${proj.creative_id}`
                     : "/creatives"
                 }
-                className="sm:hidden glass-panel rounded-2xl p-1.5 flex flex-col items-center text-center gap-1.5 h-full active:scale-[0.98] transition-transform"
+                className="sm:hidden glass-panel rounded-2xl p-2.5 flex flex-col gap-2 h-full active:scale-[0.98] transition-transform"
               >
-                <div className="w-full aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
+                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
                   {proj.cover_image_url ? (
                     <img
                       src={proj.cover_image_url}
@@ -475,19 +475,21 @@ export function CreativeProjectsFeed() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center p-1 text-center">
-                      <span className="text-[9px] font-extrabold text-[#7952F5] line-clamp-2">
+                    <div className="w-full h-full flex items-center justify-center p-2 text-center">
+                      <span className="text-xs font-extrabold text-[#7952F5] line-clamp-2">
                         {proj.title}
                       </span>
                     </div>
                   )}
                 </div>
-                <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
-                  {proj.title}
-                </p>
-                <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
-                  {proj.creator_username ? `@${proj.creator_username}` : proj.creator_name}
-                </p>
+                <div className="space-y-0.5 text-left">
+                  <p className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1">
+                    {proj.title}
+                  </p>
+                  <p className="text-[10.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1">
+                    {proj.creator_username ? `@${proj.creator_username}` : proj.creator_name}
+                  </p>
+                </div>
               </Link>
 
               {/* Desktop / Tablet Grid Card */}

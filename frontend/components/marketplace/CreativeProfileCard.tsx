@@ -89,12 +89,12 @@ export function CreativeProfileCard({ creative }: { creative: CreativeCardData }
 
   return (
     <>
-      {/* Mobile Compact 4-Up Grid Tile (< sm) */}
+      {/* Mobile Compact 2-Up Grid Card (< sm) */}
       <Link
         href={`/creatives/${creative.id}`}
-        className="sm:hidden glass-panel rounded-2xl p-1.5 flex flex-col items-center text-center gap-1.5 h-full active:scale-[0.98] transition-transform"
+        className="sm:hidden glass-panel rounded-2xl p-2.5 flex flex-col gap-2 h-full active:scale-[0.98] transition-transform"
       >
-        <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
+        <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
           {creative.avatarUrl || coverSrc ? (
             <img
               src={creative.avatarUrl || coverSrc}
@@ -102,18 +102,19 @@ export function CreativeProfileCard({ creative }: { creative: CreativeCardData }
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-sm font-extrabold text-[#7952F5]">
+            <div className="w-full h-full flex items-center justify-center text-lg font-extrabold text-[#7952F5]">
               {creative.name[0] || "C"}
             </div>
           )}
           <span
             title="Verified Creative"
-            className="absolute top-1 right-1 w-4 h-4 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm"
+            className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[9px] font-bold text-[#171526] shadow-sm"
           >
             <ShieldCheck className="w-2.5 h-2.5 text-[#7952F5]" />
+            Verified
           </span>
           <span
-            className={`absolute bottom-1 right-1 w-2 h-2 rounded-full border border-white ${
+            className={`absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full border-2 border-white shadow-sm ${
               creative.availabilityKey === "available"
                 ? "bg-emerald-500"
                 : creative.availabilityKey === "open_to_offers"
@@ -122,12 +123,17 @@ export function CreativeProfileCard({ creative }: { creative: CreativeCardData }
             }`}
           />
         </div>
-        <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
-          {creative.name}
-        </p>
-        <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
-          {creative.discipline || (creative.username ? `@${creative.username}` : "Creative")}
-        </p>
+        <div className="space-y-0.5 text-left">
+          <p className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1">
+            {creative.name}
+          </p>
+          <p className="text-[10.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1">
+            {creative.discipline}
+          </p>
+          <p className="text-[10px] text-[#77738D] leading-tight line-clamp-1">
+            {creative.username ? `@${creative.username}` : creative.location}
+          </p>
+        </div>
       </Link>
 
       {/* Tablet / Desktop Full Card (>= sm) */}
