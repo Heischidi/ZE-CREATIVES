@@ -12,6 +12,8 @@ export interface DashboardNavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: number | string;
+  section?: string;
+  showZeroBadge?: boolean;
 }
 
 interface DashboardShellProps {
@@ -100,40 +102,54 @@ export function DashboardShell({
 
         {/* Navigation Items */}
         <nav className="space-y-1.5">
-          {navItems.map((item) => {
+          {navItems.map((item, idx) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const prevSection = idx > 0 ? navItems[idx - 1].section : undefined;
+            const showSectionHeader =
+              Boolean(item.section) && item.section !== prevSection;
             return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectTab(item.id)}
-                className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
-                  active
-                    ? "bg-gradient-to-r from-[#7952F5] to-[#9B55FF] text-white shadow-[0_6px_18px_rgba(121,82,245,0.28)]"
-                    : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5 truncate">
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? "text-white" : "text-[#7952F5]"
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.badge !== undefined && Number(item.badge) > 0 && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
-                      active
-                        ? "bg-white/25 text-white"
-                        : "bg-[#EAE1FF] text-[#7952F5]"
+              <React.Fragment key={item.id}>
+                {showSectionHeader && (
+                  <p
+                    className={`px-3 text-[10px] font-extrabold uppercase tracking-wider text-[#77738D]/80 ${
+                      idx > 0 ? "pt-3 pb-1" : "pb-1"
                     }`}
                   >
-                    {item.badge}
-                  </span>
+                    {item.section}
+                  </p>
                 )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-[#7952F5] to-[#9B55FF] text-white shadow-[0_6px_18px_rgba(121,82,245,0.28)]"
+                      : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? "text-white" : "text-[#7952F5]"
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge !== undefined &&
+                    (item.showZeroBadge || Number(item.badge) > 0) && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                          active
+                            ? "bg-white/25 text-white"
+                            : "bg-[#EAE1FF] text-[#7952F5]"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                </button>
+              </React.Fragment>
             );
           })}
         </nav>
@@ -155,7 +171,7 @@ export function DashboardShell({
 
           <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
             {/* Desktop Sticky Glass Sidebar */}
-            <aside className="hidden lg:block w-64 shrink-0 sticky top-28">
+            <aside className="hidden lg:block w-[272px] shrink-0 sticky top-28">
               <GlassCard variant="strong" className="p-4">
                 {renderSidebarContent()}
               </GlassCard>
@@ -221,6 +237,18 @@ export function DashboardShell({
                     >
                       <Icon className="w-3.5 h-3.5" />
                       {item.label}
+                      {item.badge !== undefined &&
+                        (item.showZeroBadge || Number(item.badge) > 0) && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              active
+                                ? "bg-white/25 text-white"
+                                : "bg-[#EAE1FF] text-[#7957F5]"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
                     </button>
                   );
                 })}

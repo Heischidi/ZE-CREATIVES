@@ -38,11 +38,14 @@ import {
   QrCode,
   Trash2,
 } from "lucide-react";
-import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { GlassCard } from "@/components/ui/GlassCard";
+import {
+  DashboardShell,
+  type DashboardNavItem,
+} from "@/components/dashboard/DashboardShell";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import {
   adminApi,
@@ -250,12 +253,56 @@ interface AnnouncementItem {
 
 type AdminTab =
   | "overview"
+  | "statistics"
   | "creative_vetting"
   | "client_vetting"
   | "creatives_roster"
   | "clients_roster"
   | "jobs_moderation"
   | "system_brain";
+
+const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
+  overview: {
+    title: "System Brain & Overview",
+    subtitle:
+      "Central governance hub for pending vetting queues, creative directory access, and client studios.",
+  },
+  statistics: {
+    title: "Platform Statistics & Telemetry",
+    subtitle:
+      "Live vetting pipelines, acceptance rates, directory visibility, and marketplace job health.",
+  },
+  creative_vetting: {
+    title: "Creative Vetting",
+    subtitle:
+      "Screen creative portfolios, KYC documents, and scores before provisioning member accounts.",
+  },
+  client_vetting: {
+    title: "Client Vetting",
+    subtitle:
+      "Review client company credentials, hiring scope, and KYC documents before workspace approval.",
+  },
+  creatives_roster: {
+    title: "Creatives Roster",
+    subtitle:
+      "Manage approved creatives, directory visibility, QR passes, and account status.",
+  },
+  clients_roster: {
+    title: "Clients Roster",
+    subtitle:
+      "Inspect client organisations, verification badges, posted jobs, and workspace permissions.",
+  },
+  jobs_moderation: {
+    title: "Jobs Moderation",
+    subtitle:
+      "Approve, pause, feature, and monitor marketplace opportunities across Zë Creatives.",
+  },
+  system_brain: {
+    title: "Governance & Audit Logs",
+    subtitle:
+      "Configure platform curation rules, publish member broadcasts, and review immutable audit logs.",
+  },
+};
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -763,161 +810,210 @@ export default function AdminDashboardPage() {
     ["pending", "under_review", "more_info_requested"].includes(a.status)
   ).length;
 
-  return (
-    <div className="min-h-screen flex flex-col bg-[#FCFAFF]">
-      <Navbar />
+  const approvedCreativeApps = creativeApps.filter((a) => a.status === "approved").length;
+  const rejectedCreativeApps = creativeApps.filter((a) => a.status === "rejected").length;
+  const approvedClientApps = clientApps.filter((a) => a.status === "approved").length;
+  const rejectedClientApps = clientApps.filter((a) => a.status === "rejected").length;
 
-      <main className="flex-1 pt-24 pb-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* ─── Executive Command Header ────────────────────────────────────── */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-[#171526] text-white mb-8 shadow-xl relative overflow-hidden">
-            <div className="absolute -right-12 -top-12 w-64 h-64 rounded-full bg-[#7957F5]/20 blur-3xl pointer-events-none" />
-            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div>
-                <div className="flex flex-wrap items-center gap-2 mb-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-[#7957F5] text-white">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {user.role === "super_admin" ? "Super Admin Brain" : "Admin Governance"}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-emerald-300">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    Vetting Gate Active
-                  </span>
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  Ze: Creatives — Central Governance & Vetting Brain
-                </h1>
-                <p className="text-xs sm:text-sm text-white/70 mt-1.5 max-w-2xl">
-                  Screen, vet, and approve all Creative Talent and Client Organisations. Inspect every creative portfolio, client workspace, and marketplace job from a single command deck.
-                </p>
-              </div>
+  const publicCreativesCount = creativesRoster.filter((c) => c.is_public).length;
+  const hiddenCreativesCount = creativesRoster.length - publicCreativesCount;
+  const totalPortfolioProjects = creativesRoster.reduce(
+    (sum, c) => sum + (c.portfolio_projects_count || 0),
+    0
+  );
+  const totalProfileViews = creativesRoster.reduce(
+    (sum, c) => sum + (c.profile_views || 0),
+    0
+  );
+  const verifiedClientsCount = clientsRoster.filter((c) => c.is_verified).length;
+  const activeJobsCount = jobsList.filter((j) => j.status === "active").length;
+  const pendingJobsCount = jobsList.filter((j) => j.status === "pending_review").length;
+  const pausedJobsCount = jobsList.filter((j) => j.status === "paused").length;
+  const closedJobsCount = jobsList.filter((j) => j.status === "closed").length;
+  const rejectedJobsCount = jobsList.filter((j) => j.status === "rejected").length;
+  const featuredJobsCount = jobsList.filter((j) => j.is_featured).length;
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  onClick={() => setProvisionModalRole("creative")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#7957F5] hover:bg-[#6644E0] text-white text-xs font-bold transition-all shadow-md"
-                >
-                  <UserPlus className="w-3.5 h-3.5" /> Invite Creative
-                </button>
-                <button
-                  onClick={() => setProvisionModalRole("client")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all border border-white/15"
-                >
-                  <Building className="w-3.5 h-3.5" /> Invite Client
-                </button>
-                <button
-                  onClick={fetchAllAdminData}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-all"
-                  title="Refresh live telemetry"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-                </button>
-              </div>
-            </div>
-          </div>
+  const adminInitials =
+    `${user.first_name?.[0] || ""}${user.last_name?.[0] || ""}`.toUpperCase() || "SA";
 
-          {/* ─── Action / Invitation Link Banner ─────────────────────────────── */}
-          {actionNotice && (
-            <div
-              className={`p-4 mb-6 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                actionNotice.type === "error"
-                  ? "bg-rose-50 border-rose-200 text-rose-800"
-                  : actionNotice.type === "warning"
-                  ? "bg-amber-50 border-amber-200 text-amber-900"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-900"
-              }`}
-            >
-              <div className="flex items-start sm:items-center gap-2.5">
-                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
-                <div>
-                  <p>{actionNotice.message}</p>
-                  {actionNotice.activationUrl && (
-                    <p className="text-[11px] opacity-80 mt-1 break-all">
-                      Direct Activation Link:{" "}
-                      <a
-                        href={actionNotice.activationUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline font-bold"
-                      >
-                        {actionNotice.activationUrl}
-                      </a>
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {actionNotice.activationUrl && (
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(actionNotice.activationUrl!);
-                      setCopiedUrl(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
-                  >
-                    {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copiedUrl ? "Copied Link" : "Copy Activation Link"}
-                  </button>
-                )}
-                <button
-                  onClick={() => setActionNotice(null)}
-                  className="p-1 rounded-lg hover:bg-black/5"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+  const handleTabChange = (id: string) => {
+    setActiveTab(id as AdminTab);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const adminNavItems: DashboardNavItem[] = [
+    {
+      id: "overview",
+      label: "System Brain & Overview",
+      icon: Activity,
+      section: "Command Center",
+    },
+    {
+      id: "statistics",
+      label: "Statistics",
+      icon: BarChart3,
+      section: "Command Center",
+    },
+    {
+      id: "creative_vetting",
+      label: "Creative Vetting",
+      icon: Sparkles,
+      badge: pendingCreativeCount,
+      showZeroBadge: true,
+      section: "Vetting Queues",
+    },
+    {
+      id: "client_vetting",
+      label: "Client Vetting",
+      icon: Building,
+      badge: pendingClientCount,
+      showZeroBadge: true,
+      section: "Vetting Queues",
+    },
+    {
+      id: "creatives_roster",
+      label: "Creatives Roster",
+      icon: Users,
+      badge: creativesRoster.length,
+      showZeroBadge: true,
+      section: "Directory & Rosters",
+    },
+    {
+      id: "clients_roster",
+      label: "Clients Roster",
+      icon: ShieldCheck,
+      badge: clientsRoster.length,
+      showZeroBadge: true,
+      section: "Directory & Rosters",
+    },
+    {
+      id: "jobs_moderation",
+      label: "Jobs Moderation",
+      icon: Briefcase,
+      badge: jobsList.length,
+      showZeroBadge: true,
+      section: "Directory & Rosters",
+    },
+    {
+      id: "system_brain",
+      label: "Governance & Audit Logs",
+      icon: Sliders,
+      section: "Governance",
+    },
+  ];
+
+  const actionNoticeBanner = actionNotice ? (
+    <div
+      className={`p-4 mb-6 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        actionNotice.type === "error"
+          ? "bg-rose-50 border-rose-200 text-rose-800"
+          : actionNotice.type === "warning"
+          ? "bg-amber-50 border-amber-200 text-amber-900"
+          : "bg-emerald-50 border-emerald-200 text-emerald-900"
+      }`}
+    >
+      <div className="flex items-start sm:items-center gap-2.5">
+        <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
+        <div>
+          <p>{actionNotice.message}</p>
+          {actionNotice.activationUrl && (
+            <p className="text-[11px] opacity-80 mt-1 break-all">
+              Direct Activation Link:{" "}
+              <a
+                href={actionNotice.activationUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="underline font-bold"
+              >
+                {actionNotice.activationUrl}
+              </a>
+            </p>
           )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {actionNotice.activationUrl && (
+          <button
+            onClick={() => {
+              navigator.clipboard.writeText(actionNotice.activationUrl!);
+              setCopiedUrl(true);
+            }}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+          >
+            {copiedUrl ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedUrl ? "Copied Link" : "Copy Activation Link"}
+          </button>
+        )}
+        <button
+          onClick={() => setActionNotice(null)}
+          className="p-1 rounded-lg hover:bg-black/5"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  ) : null;
 
-          {/* ─── Navigation Tabs (7 Governance Workspaces) ───────────────────── */}
-          <div className="flex overflow-x-auto border-b border-[#EEEAF5] mb-8 gap-1">
-            {[
-              { id: "overview", label: "System Brain & Overview", icon: BarChart3 },
-              {
-                id: "creative_vetting",
-                label: `Creative Vetting (${pendingCreativeCount})`,
-                icon: Sparkles,
-              },
-              {
-                id: "client_vetting",
-                label: `Client Vetting (${pendingClientCount})`,
-                icon: Building,
-              },
-              {
-                id: "creatives_roster",
-                label: `Creatives Roster (${creativesRoster.length})`,
-                icon: Users,
-              },
-              {
-                id: "clients_roster",
-                label: `Clients Roster (${clientsRoster.length})`,
-                icon: ShieldCheck,
-              },
-              {
-                id: "jobs_moderation",
-                label: `Jobs Moderation (${jobsList.length})`,
-                icon: Briefcase,
-              },
-              { id: "system_brain", label: "Governance & Audit Logs", icon: Sliders },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as AdminTab)}
-                  className={`flex items-center gap-2 pb-3.5 px-4 text-xs font-bold whitespace-nowrap transition-all border-b-2 ${
-                    isActive
-                      ? "border-[#7957F5] text-[#7957F5]"
-                      : "border-transparent text-[#777386] hover:text-[#171526]"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
+  return (
+    <>
+      <DashboardShell
+        title={SECTION_META[activeTab].title}
+        subtitle={SECTION_META[activeTab].subtitle}
+        roleLabel={user.role === "super_admin" ? "Super Admin Brain" : "Admin Governance"}
+        avatarUrl={user.avatar_url}
+        initials={adminInitials}
+        username={user.username}
+        memberId={user.member_id}
+        navItems={adminNavItems}
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        banner={actionNoticeBanner}
+        headerActions={
+          <>
+            <button
+              type="button"
+              onClick={() => setProvisionModalRole("creative")}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF] hover:opacity-95 text-white text-xs font-bold transition-all shadow-sm"
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Invite Creative
+            </button>
+            <button
+              type="button"
+              onClick={() => setProvisionModalRole("client")}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F0FF] hover:bg-[#EAE1FF] text-[#171526] text-xs font-bold transition-all border border-[#EAE1FF]"
+            >
+              <Building className="w-3.5 h-3.5 text-[#7952F5]" /> Invite Client
+            </button>
+            <button
+              type="button"
+              onClick={fetchAllAdminData}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white hover:bg-[#F4F0FF] text-[#7952F5] text-xs font-semibold transition-all border border-[#EAE1FF]"
+              title="Refresh live telemetry"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            </button>
+          </>
+        }
+        sidebarFooter={
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/90 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                Vetting Gate Active
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProvisionModalRole("admin")}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#F4F0FF] hover:bg-[#EAE1FF] text-[#171526] text-xs font-bold border border-[#EAE1FF] transition-all"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#7952F5]" /> + Add Admin
+            </button>
           </div>
+        }
+      >
 
           {/* ═══════════════════════════════════════════════════════════════════
               TAB 1: SYSTEM BRAIN & EXECUTIVE OVERVIEW
@@ -927,7 +1023,7 @@ export default function AdminDashboardPage() {
               {/* Primary Telemetry Grid */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div
-                  onClick={() => setActiveTab("creative_vetting")}
+                  onClick={() => handleTabChange("creative_vetting")}
                   className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
                 >
                   <div className="flex items-center justify-between">
@@ -941,7 +1037,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div
-                  onClick={() => setActiveTab("client_vetting")}
+                  onClick={() => handleTabChange("client_vetting")}
                   className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
                 >
                   <div className="flex items-center justify-between">
@@ -955,7 +1051,7 @@ export default function AdminDashboardPage() {
                 </div>
 
                 <div
-                  onClick={() => setActiveTab("creatives_roster")}
+                  onClick={() => handleTabChange("creatives_roster")}
                   className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
                 >
                   <div className="flex items-center justify-between">
@@ -966,12 +1062,12 @@ export default function AdminDashboardPage() {
                     {creativesRoster.length}
                   </p>
                   <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                    {creativesRoster.filter((c) => c.is_public).length} visible in public directory
+                    {publicCreativesCount} visible in public directory
                   </p>
                 </div>
 
                 <div
-                  onClick={() => setActiveTab("clients_roster")}
+                  onClick={() => handleTabChange("clients_roster")}
                   className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
                 >
                   <div className="flex items-center justify-between">
@@ -987,33 +1083,32 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {/* Secondary Telemetry Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5]">
-                  <p className="text-[11px] text-[#777386] font-medium">Active Live Jobs</p>
-                  <p className="text-xl font-extrabold text-[#171526] mt-1">
-                    {jobsList.filter((j) => j.status === "active").length}
-                  </p>
+              <GlassCard
+                variant="strong"
+                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] flex items-center justify-center shrink-0">
+                    <BarChart3 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-extrabold text-[#171526]">
+                      Acceptance Rate: {stats.acceptance_rate}% • {activeJobsCount} Active Live Jobs
+                    </p>
+                    <p className="text-[11px] text-[#77738D]">
+                      View full vetting funnels, directory visibility metrics, and job breakdowns.
+                    </p>
+                  </div>
                 </div>
-                <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5]">
-                  <p className="text-[11px] text-[#777386] font-medium">Curated Acceptance Rate</p>
-                  <p className="text-xl font-extrabold text-emerald-600 mt-1">
-                    {stats.acceptance_rate}%
-                  </p>
-                </div>
-                <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5]">
-                  <p className="text-[11px] text-[#777386] font-medium">Awaiting Activation</p>
-                  <p className="text-xl font-extrabold text-amber-600 mt-1">
-                    {stats.invited_accounts}
-                  </p>
-                </div>
-                <div className="p-4 rounded-2xl bg-white border border-[#EEEAF5]">
-                  <p className="text-[11px] text-[#777386] font-medium">Suspended Accounts</p>
-                  <p className="text-xl font-extrabold text-rose-600 mt-1">
-                    {stats.suspended_accounts}
-                  </p>
-                </div>
-              </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => handleTabChange("statistics")}
+                  className="rounded-full shrink-0"
+                >
+                  View Full Platform Statistics →
+                </Button>
+              </GlassCard>
 
               {/* Priority Vetting Queues Side-by-Side */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1031,7 +1126,7 @@ export default function AdminDashboardPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setActiveTab("creative_vetting")}
+                      onClick={() => handleTabChange("creative_vetting")}
                     >
                       View All ({creativeApps.length})
                     </Button>
@@ -1100,7 +1195,7 @@ export default function AdminDashboardPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setActiveTab("client_vetting")}
+                      onClick={() => handleTabChange("client_vetting")}
                     >
                       View All ({clientApps.length})
                     </Button>
@@ -1171,7 +1266,7 @@ export default function AdminDashboardPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setActiveTab("creatives_roster")}
+                      onClick={() => handleTabChange("creatives_roster")}
                     >
                       Manage Roster →
                     </Button>
@@ -1222,7 +1317,7 @@ export default function AdminDashboardPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={() => setActiveTab("clients_roster")}
+                      onClick={() => handleTabChange("clients_roster")}
                     >
                       Manage Clients →
                     </Button>
@@ -1256,6 +1351,316 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════════════
+              TAB 2: PLATFORM STATISTICS & TELEMETRY
+             ═══════════════════════════════════════════════════════════════════ */}
+          {activeTab === "statistics" && (
+            <div className="space-y-8">
+              {/* 4 Primary KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Total Platform Users</p>
+                    <Users className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {stats.total_users}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {stats.total_creatives} creatives • {stats.total_clients} clients • {stats.total_admins} admins
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Curated Acceptance Rate</p>
+                    <Award className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-emerald-600 mt-2">
+                    {stats.acceptance_rate}%
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {approvedCreativeApps + approvedClientApps} total approved dossiers
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Active Live Jobs</p>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {activeJobsCount}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {jobsList.length} total posted • {featuredJobsCount} featured
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Account Health</p>
+                    <ShieldCheck className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {stats.invited_accounts}
+                    <span className="text-xs font-bold text-[#77738D] ml-1.5">invited</span>
+                  </p>
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    {stats.suspended_accounts} suspended account(s)
+                  </p>
+                </GlassCard>
+              </div>
+
+              {/* 2 Vetting Funnel Cards */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Creative Vetting Pipeline
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        {creativeApps.length} total creative applications submitted
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleTabChange("creative_vetting")}
+                      className="rounded-full shrink-0"
+                    >
+                      Open Creative Vetting
+                    </Button>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    {[
+                      {
+                        label: "Pending / In Review",
+                        count: pendingCreativeCount,
+                        barClass: "bg-amber-500",
+                        textClass: "text-amber-700",
+                      },
+                      {
+                        label: "Approved",
+                        count: approvedCreativeApps,
+                        barClass: "bg-emerald-500",
+                        textClass: "text-emerald-700",
+                      },
+                      {
+                        label: "Rejected",
+                        count: rejectedCreativeApps,
+                        barClass: "bg-rose-500",
+                        textClass: "text-rose-700",
+                      },
+                    ].map((row) => {
+                      const pct =
+                        creativeApps.length > 0
+                          ? Math.round((row.count / creativeApps.length) * 100)
+                          : 0;
+                      return (
+                        <div key={row.label} className="space-y-1.5">
+                          <div className="flex items-center justify-between font-semibold">
+                            <span className="text-[#171526]">{row.label}</span>
+                            <span className={row.textClass}>
+                              {row.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${row.barClass} transition-all`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Client Vetting Pipeline
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        {clientApps.length} total client organisation requests
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleTabChange("client_vetting")}
+                      className="rounded-full shrink-0"
+                    >
+                      Open Client Vetting
+                    </Button>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    {[
+                      {
+                        label: "Pending / In Review",
+                        count: pendingClientCount,
+                        barClass: "bg-amber-500",
+                        textClass: "text-amber-700",
+                      },
+                      {
+                        label: "Approved",
+                        count: approvedClientApps,
+                        barClass: "bg-emerald-500",
+                        textClass: "text-emerald-700",
+                      },
+                      {
+                        label: "Rejected",
+                        count: rejectedClientApps,
+                        barClass: "bg-rose-500",
+                        textClass: "text-rose-700",
+                      },
+                    ].map((row) => {
+                      const pct =
+                        clientApps.length > 0
+                          ? Math.round((row.count / clientApps.length) * 100)
+                          : 0;
+                      return (
+                        <div key={row.label} className="space-y-1.5">
+                          <div className="flex items-center justify-between font-semibold">
+                            <span className="text-[#171526]">{row.label}</span>
+                            <span className={row.textClass}>
+                              {row.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${row.barClass} transition-all`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </GlassCard>
+              </div>
+
+              {/* 3 Directory & Marketplace Health Cards */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-[#171526]">
+                      Creatives Directory Stats
+                    </h3>
+                    <Users className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Total Vetted Creatives</span>
+                      <span className="font-bold text-[#171526]">{creativesRoster.length}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Public vs Hidden</span>
+                      <span className="font-bold text-emerald-700">
+                        {publicCreativesCount} public / {hiddenCreativesCount} hidden
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF]"
+                        style={{
+                          width: `${
+                            creativesRoster.length > 0
+                              ? Math.round((publicCreativesCount / creativesRoster.length) * 100)
+                              : 0
+                          }%`,
+                        }}
+                      />
+                    </div>
+                    <div className="flex justify-between pt-1">
+                      <span className="text-[#77738D]">Total Portfolio Projects</span>
+                      <span className="font-bold text-[#171526]">{totalPortfolioProjects}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Total Profile Views</span>
+                      <span className="font-bold text-[#7952F5]">
+                        {totalProfileViews.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-[#171526]">
+                      Client Workspaces Stats
+                    </h3>
+                    <Building className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Total Client Studios</span>
+                      <span className="font-bold text-[#171526]">{clientsRoster.length}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Verified Studios</span>
+                      <span className="font-bold text-emerald-700">{verifiedClientsCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Unverified Studios</span>
+                      <span className="font-bold text-amber-700">
+                        {clientsRoster.length - verifiedClientsCount}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Total Posted Jobs</span>
+                      <span className="font-bold text-[#171526]">{jobsList.length}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Total Job Applications</span>
+                      <span className="font-bold text-[#7952F5]">{stats.total_applications}</span>
+                    </div>
+                  </div>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-[#171526]">
+                      Jobs Moderation Distribution
+                    </h3>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Active</span>
+                      <span className="font-bold text-emerald-700">{activeJobsCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Pending Review</span>
+                      <span className="font-bold text-amber-700">{pendingJobsCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Paused</span>
+                      <span className="font-bold text-[#171526]">{pausedJobsCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Closed</span>
+                      <span className="font-bold text-[#77738D]">{closedJobsCount}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#77738D]">Rejected</span>
+                      <span className="font-bold text-rose-600">{rejectedJobsCount}</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-[#EAE1FF]">
+                      <span className="text-[#77738D]">Featured Listings</span>
+                      <span className="font-bold text-[#7952F5]">★ {featuredJobsCount}</span>
+                    </div>
+                  </div>
+                </GlassCard>
               </div>
             </div>
           )}
@@ -2220,7 +2625,7 @@ export default function AdminDashboardPage() {
                         Platform Curation & Vetting Rules
                       </h2>
                       <p className="text-xs text-[#777386]">
-                        Control how the Ze: Creatives marketplace screens talent and clients
+                        Control how the Zë Creatives marketplace screens talent and clients
                       </p>
                     </div>
                     <Button
@@ -2415,8 +2820,7 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           )}
-        </div>
-      </main>
+      </DashboardShell>
 
       {/* ═══════════════════════════════════════════════════════════════════════
           MODAL 1: DEEP CREATIVE VETTING & SCREENING DOSSIER
@@ -2643,7 +3047,7 @@ export default function AdminDashboardPage() {
                     ["craftsmanship", "Portfolio Craftsmanship & Visual Polish"],
                     ["technical", "Technical Mastery & Tool Fluency"],
                     ["trackRecord", "Commercial & Studio Track Record"],
-                    ["editorialFit", "Editorial Fit for Ze: Creatives"],
+                    ["editorialFit", "Editorial Fit for Zë Creatives"],
                   ] as const
                 ).map(([key, label]) => (
                   <div key={key} className="flex items-center justify-between gap-4">
@@ -3405,8 +3809,6 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
-
-      <Footer />
-    </div>
+    </>
   );
 }
