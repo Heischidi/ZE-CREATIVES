@@ -10,6 +10,7 @@ const footerLinks = {
     { label: "Opportunities", href: "/jobs" },
     { label: "Services by Zë", href: "/services" },
     { label: "Creatives Directory", href: "/creatives" },
+    { label: "THE BLOG", href: "/jobs?tab=explore" },
   ],
   "For Creatives": [
     { label: "Apply as a Creative", href: "/apply/creative" },
@@ -33,7 +34,7 @@ const mobileQuickLinks = [
   { label: "Opportunities", href: "/jobs" },
   { label: "Services", href: "/services" },
   { label: "Creatives", href: "/creatives" },
-  { label: "Explore", href: "/jobs?tab=explore" },
+  { label: "THE BLOG", href: "/jobs?tab=explore" },
   { label: "Apply Creative", href: "/apply/creative" },
   { label: "Hire Talent", href: "/apply/client" },
   { label: "How It Works", href: "/#how-it-works" },

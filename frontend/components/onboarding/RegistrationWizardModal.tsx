@@ -1373,7 +1373,7 @@ export function RegistrationWizardModal() {
                       >
                         <div>
                           <p className="text-sm font-bold text-[#171526]">
-                            Explore Write-Ups &amp; Discussions
+                            THE BLOG &amp; Discussions
                           </p>
                           <p className="text-xs text-[#777386]">
                             Read, write, like, and discuss creative essays

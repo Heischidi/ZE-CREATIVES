@@ -246,7 +246,7 @@ export function CreativeProjectsFeed() {
           description={
             search || selectedCategory
               ? "Try clearing your search or choosing a different creative field."
-              : "As verified Zë Creatives publish portfolio case studies, their visual work appears in this stream. Browse verified studios or share a thought in Explore Write-Ups."
+              : "As verified Zë Creatives publish portfolio case studies, their visual work appears in this stream. Browse verified studios or share a thought in THE BLOG."
           }
           actionLabel={
             search || selectedCategory ? "Reset Filters" : "Browse Creatives"

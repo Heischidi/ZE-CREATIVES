@@ -524,7 +524,7 @@ export function ExploreWriteupsFeed({
           <div>
             <div className="flex items-center gap-2 mb-1">
               <Badge variant="secondary" className="gap-1">
-                <PenTool className="w-3 h-3" /> Editorial &amp; Community Feed
+                <PenTool className="w-3 h-3" /> THE BLOG • Editorial &amp; Community Feed
               </Badge>
               <span className="text-xs font-bold text-[#7952F5]">
                 {totalPosts} {totalPosts === 1 ? "write-up" : "write-ups"}
@@ -1006,7 +1006,7 @@ export function ExploreWriteupsFeed({
               <div className="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-[#EAE1FF]">
                 <div>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7952F5]">
-                    <Sparkles className="w-3.5 h-3.5" /> Publish to Explore Write-Ups
+                    <Sparkles className="w-3.5 h-3.5" /> Publish to THE BLOG
                   </span>
                   <h3 className="text-xl sm:text-2xl font-extrabold text-[#171526] mt-0.5">
                     Share an Essay, Reflection, or Discussion

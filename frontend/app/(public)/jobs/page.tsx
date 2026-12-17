@@ -396,7 +396,7 @@ function JobsPageContent() {
                       {pendingBanner.email
                         ? `We will email your vetting decision to ${pendingBanner.email} once approved. `
                         : "Our Super Admin team will email you once your verification is complete. "}
-                      While you wait, browse Client Opportunities, swipe through Creative Projects, or join the conversation in Explore Write-Ups.
+                      While you wait, browse Client Opportunities, swipe through Creative Projects, or join the conversation in THE BLOG.
                     </p>
                   </div>
                 </div>
@@ -429,7 +429,7 @@ function JobsPageContent() {
                   },
                   {
                     id: "explore" as const,
-                    label: "Explore Write-Ups",
+                    label: "THE BLOG",
                     icon: PenTool,
                   },
                 ] as const

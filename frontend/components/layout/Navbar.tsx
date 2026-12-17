@@ -51,7 +51,7 @@ export function Navbar() {
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
         { label: "Services by Zë", href: "/services" },
-        { label: "Explore", href: "/jobs?tab=explore" },
+        { label: "THE BLOG", href: "/jobs?tab=explore" },
       ]
     : isClient
     ? [
@@ -59,7 +59,7 @@ export function Navbar() {
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
         { label: "Services by Zë", href: "/services" },
-        { label: "Explore", href: "/jobs?tab=explore" },
+        { label: "THE BLOG", href: "/jobs?tab=explore" },
       ]
     : isCreative
     ? [
@@ -67,14 +67,14 @@ export function Navbar() {
         { label: "Opportunities", href: "/jobs" },
         { label: "Services by Zë", href: "/services" },
         { label: "Creatives", href: "/creatives" },
-        { label: "Explore", href: "/jobs?tab=explore" },
+        { label: "THE BLOG", href: "/jobs?tab=explore" },
       ]
     : [
         { label: "Discover", href: "/" },
         { label: "Opportunities", href: "/jobs" },
         { label: "Services by Zë", href: "/services" },
         { label: "Creatives", href: "/creatives" },
-        { label: "Explore", href: "/jobs?tab=explore" },
+        { label: "THE BLOG", href: "/jobs?tab=explore" },
         { label: "For Clients", href: "/#for-clients" },
       ];
 
