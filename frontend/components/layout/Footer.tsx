@@ -8,6 +8,7 @@ const footerLinks = {
   Discover: [
     { label: "Homepage", href: "/" },
     { label: "Opportunities", href: "/jobs" },
+    { label: "Services by Zë", href: "/services" },
     { label: "Creatives Directory", href: "/creatives" },
   ],
   "For Creatives": [
@@ -17,6 +18,7 @@ const footerLinks = {
   ],
   "For Clients": [
     { label: "Apply & Hire Talent", href: "/apply/client" },
+    { label: "Services by Zë", href: "/services" },
     { label: "Explore Talent", href: "/creatives" },
     { label: "Client Sign In", href: "/sign-in" },
   ],

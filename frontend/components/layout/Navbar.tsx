@@ -50,6 +50,7 @@ export function Navbar() {
         { label: "Admin Command Center", href: "/admin" },
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Services by Zë", href: "/services" },
         { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : isClient
@@ -57,18 +58,21 @@ export function Navbar() {
         { label: "Client Workspace", href: "/client" },
         { label: "Creatives", href: "/creatives" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Services by Zë", href: "/services" },
         { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : isCreative
     ? [
         { label: "Creative Studio", href: "/creative" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Services by Zë", href: "/services" },
         { label: "Creatives", href: "/creatives" },
         { label: "Explore", href: "/jobs?tab=explore" },
       ]
     : [
         { label: "Discover", href: "/" },
         { label: "Opportunities", href: "/jobs" },
+        { label: "Services by Zë", href: "/services" },
         { label: "Creatives", href: "/creatives" },
         { label: "Explore", href: "/jobs?tab=explore" },
         { label: "For Clients", href: "/#for-clients" },
@@ -113,7 +117,7 @@ export function Navbar() {
           </Link>
 
           {/* Centre Navigation */}
-          <div className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#77738D]">
+          <div className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-medium text-[#77738D] whitespace-nowrap">
             {navLinks.map((link) => {
               const isActive =
                 link.href === "/"
