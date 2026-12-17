@@ -11,8 +11,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.deps import ActiveUser, DBSession, OptionalUser
-from app.core.enums import AccountStatus, UserRole
-from app.models import CommunityPost, CommunityPostComment, CommunityPostLike, User
+from app.core.enums import AccountStatus, AuditAction, UserRole
+from app.models import (
+    AdminAuditLog,
+    CommunityPost,
+    CommunityPostComment,
+    CommunityPostLike,
+    User,
+)
 
 router = APIRouter()
 
@@ -63,6 +69,7 @@ def _format_post(
         "liked_by_me": liked_by_me,
         "can_delete": can_delete,
         "is_pinned": post.is_pinned,
+        "author_user_id": str(post.author_user_id) if post.author_user_id else None,
         "author_name": post.author_name,
         "author_handle": post.author_handle,
         "author_role": post.author_role,
@@ -73,7 +80,16 @@ def _format_post(
     }
 
 
-def _format_comment(comment: CommunityPostComment) -> dict:
+def _format_comment(
+    comment: CommunityPostComment,
+    current_user: Optional[User] = None,
+) -> dict:
+    is_admin = bool(
+        current_user and current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
+    )
+    can_delete = bool(
+        current_user and (comment.author_user_id == current_user.id or is_admin)
+    )
     return {
         "id": str(comment.id),
         "post_id": str(comment.post_id),
@@ -81,6 +97,7 @@ def _format_comment(comment: CommunityPostComment) -> dict:
         "author_handle": comment.author_handle,
         "author_role": comment.author_role,
         "is_verified_author": comment.is_verified_author,
+        "can_delete": can_delete,
         "content": comment.content,
         "created_at": comment.created_at.isoformat() if comment.created_at else None,
     }
@@ -105,7 +122,7 @@ async def list_community_posts(
     sort: str = Query("latest", pattern="^(latest|top|discussed)$"),
     visitor_id: Optional[str] = None,
     page: int = Query(1, ge=1),
-    per_page: int = Query(20, ge=1, le=50),
+    per_page: int = Query(20, ge=1, le=100),
 ):
     query = select(CommunityPost).where(
         CommunityPost.is_published == True,
@@ -304,7 +321,11 @@ async def toggle_community_post_like(
 
 
 @router.get("/posts/{post_id}/comments")
-async def list_community_post_comments(post_id: UUID, db: DBSession):
+async def list_community_post_comments(
+    post_id: UUID,
+    db: DBSession,
+    current_user: OptionalUser,
+):
     post_res = await db.execute(
         select(CommunityPost.id).where(
             CommunityPost.id == post_id,
@@ -326,7 +347,7 @@ async def list_community_post_comments(post_id: UUID, db: DBSession):
     return {
         "post_id": str(post_id),
         "total": len(comments),
-        "items": [_format_comment(c) for c in comments],
+        "items": [_format_comment(c, current_user=current_user) for c in comments],
     }
 
 
@@ -392,7 +413,7 @@ async def add_community_post_comment(
     await db.flush()
     await db.refresh(comment)
     return {
-        "comment": _format_comment(comment),
+        "comment": _format_comment(comment, current_user=current_user),
         "comments_count": post.comments_count,
     }
 
@@ -421,5 +442,73 @@ async def delete_community_post(
         )
 
     post.deleted_at = datetime.now(timezone.utc)
+    if is_admin:
+        db.add(
+            AdminAuditLog(
+                admin_id=current_user.id,
+                action=AuditAction.SETTINGS_UPDATED,
+                target_user_id=post.author_user_id,
+                target_resource_type="community_post",
+                target_resource_id=str(post.id),
+                description=f"[Blog Moderation] Removed blog write-up '{post.title[:100]}' by {post.author_name}.",
+            )
+        )
     await db.flush()
     return {"deleted": True, "id": str(post.id)}
+
+
+@router.delete("/posts/{post_id}/comments/{comment_id}")
+async def delete_community_post_comment(
+    post_id: UUID,
+    comment_id: UUID,
+    db: DBSession,
+    current_user: ActiveUser,
+):
+    post_res = await db.execute(
+        select(CommunityPost).where(
+            CommunityPost.id == post_id,
+            CommunityPost.deleted_at.is_(None),
+        )
+    )
+    post = post_res.scalar_one_or_none()
+    if not post:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
+
+    comment_res = await db.execute(
+        select(CommunityPostComment).where(
+            CommunityPostComment.id == comment_id,
+            CommunityPostComment.post_id == post_id,
+            CommunityPostComment.deleted_at.is_(None),
+        )
+    )
+    comment = comment_res.scalar_one_or_none()
+    if not comment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Comment not found.")
+
+    is_admin = current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
+    if comment.author_user_id != current_user.id and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own comments.",
+        )
+
+    comment.deleted_at = datetime.now(timezone.utc)
+    post.comments_count = max(0, (post.comments_count or 0) - 1)
+    if is_admin:
+        db.add(
+            AdminAuditLog(
+                admin_id=current_user.id,
+                action=AuditAction.SETTINGS_UPDATED,
+                target_user_id=comment.author_user_id,
+                target_resource_type="community_comment",
+                target_resource_id=str(comment.id),
+                description=f"[Blog Moderation] Removed comment by {comment.author_name} on '{post.title[:80]}'.",
+            )
+        )
+    await db.flush()
+    return {
+        "deleted": True,
+        "id": str(comment.id),
+        "post_id": str(post.id),
+        "comments_count": post.comments_count,
+    }

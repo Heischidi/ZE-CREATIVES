@@ -37,6 +37,8 @@ import {
   X,
   QrCode,
   Trash2,
+  MessageSquare,
+  Heart,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -52,6 +54,7 @@ import {
   creativeApplicationApi,
   clientApplicationApi,
   publicApi,
+  communityApi,
 } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -251,6 +254,35 @@ interface AnnouncementItem {
   created_at: string;
 }
 
+interface CommunityPostModerationItem {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  body: string;
+  topic: string;
+  tags: string[];
+  read_time_minutes: number;
+  likes_count: number;
+  comments_count: number;
+  author_user_id?: string | null;
+  author_name: string;
+  author_handle?: string | null;
+  author_role: string;
+  is_verified_author: boolean;
+  created_at?: string | null;
+}
+
+interface CommunityCommentModerationItem {
+  id: string;
+  post_id: string;
+  author_name: string;
+  author_handle?: string | null;
+  author_role: string;
+  is_verified_author: boolean;
+  content: string;
+  created_at?: string | null;
+}
+
 type AdminTab =
   | "overview"
   | "statistics"
@@ -259,6 +291,7 @@ type AdminTab =
   | "creatives_roster"
   | "clients_roster"
   | "jobs_moderation"
+  | "blog_moderation"
   | "system_brain";
 
 const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
@@ -296,6 +329,11 @@ const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: "Jobs Moderation",
     subtitle:
       "Approve, pause, feature, and monitor marketplace opportunities across Zë Creatives.",
+  },
+  blog_moderation: {
+    title: "Blog Moderation",
+    subtitle:
+      "Review community write-ups and comments, and remove any harmful or inappropriate content.",
   },
   system_brain: {
     title: "Governance & Audit Logs",
@@ -359,6 +397,13 @@ export default function AdminDashboardPage() {
   const [jobsList, setJobsList] = useState<AdminJobItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
+  const [blogPosts, setBlogPosts] = useState<CommunityPostModerationItem[]>([]);
+  const [blogSearch, setBlogSearch] = useState("");
+  const [expandedBlogCommentsId, setExpandedBlogCommentsId] = useState<string | null>(null);
+  const [blogCommentsMap, setBlogCommentsMap] = useState<
+    Record<string, CommunityCommentModerationItem[]>
+  >({});
+  const [loadingBlogCommentsId, setLoadingBlogCommentsId] = useState<string | null>(null);
 
   // Filters & search
   const [creativeStatusFilter, setCreativeStatusFilter] = useState<string>("all");
@@ -376,8 +421,14 @@ export default function AdminDashboardPage() {
   const [selectedJob, setSelectedJob] = useState<AdminJobItem | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: "user" | "creative_app" | "client_app";
+    type:
+      | "user"
+      | "creative_app"
+      | "client_app"
+      | "community_post"
+      | "community_comment";
     id: string;
+    postId?: string;
     label: string;
     email: string;
   } | null>(null);
@@ -436,6 +487,7 @@ export default function AdminDashboardPage() {
         jobsRes,
         auditRes,
         annRes,
+        blogRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         creativeApplicationApi.list({ per_page: 100 }),
@@ -445,6 +497,7 @@ export default function AdminDashboardPage() {
         adminApi.getJobs(),
         adminApi.getAuditLogs({ per_page: 50 }),
         adminApi.listAnnouncements(),
+        communityApi.listPosts({ per_page: 100, sort: "latest" }),
       ]);
 
       if (dashRes.status === "fulfilled" && dashRes.value.data) {
@@ -470,6 +523,9 @@ export default function AdminDashboardPage() {
       }
       if (annRes.status === "fulfilled" && Array.isArray(annRes.value.data)) {
         setAnnouncements(annRes.value.data);
+      }
+      if (blogRes.status === "fulfilled" && Array.isArray(blogRes.value.data?.items)) {
+        setBlogPosts(blogRes.value.data.items);
       }
     } finally {
       setIsLoading(false);
@@ -593,6 +649,30 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleToggleAdminBlogComments = async (postId: string) => {
+    if (expandedBlogCommentsId === postId) {
+      setExpandedBlogCommentsId(null);
+      return;
+    }
+    setExpandedBlogCommentsId(postId);
+    if (!blogCommentsMap[postId]) {
+      setLoadingBlogCommentsId(postId);
+      try {
+        const res = await communityApi.listComments(postId);
+        const items: CommunityCommentModerationItem[] = Array.isArray(
+          res.data?.items
+        )
+          ? res.data.items
+          : [];
+        setBlogCommentsMap((prev) => ({ ...prev, [postId]: items }));
+      } catch {
+        setBlogCommentsMap((prev) => ({ ...prev, [postId]: [] }));
+      } finally {
+        setLoadingBlogCommentsId(null);
+      }
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setIsDeletingAccount(true);
@@ -611,14 +691,37 @@ export default function AdminDashboardPage() {
         if (selectedCreativeApp?.id === deleteTarget.id) {
           setSelectedCreativeApp(null);
         }
-      } else {
+      } else if (deleteTarget.type === "client_app") {
         res = await clientApplicationApi.delete(deleteTarget.id);
         if (selectedClientApp?.id === deleteTarget.id) {
           setSelectedClientApp(null);
         }
+      } else if (deleteTarget.type === "community_post") {
+        res = await communityApi.deletePost(deleteTarget.id);
+        setBlogPosts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+        if (expandedBlogCommentsId === deleteTarget.id) {
+          setExpandedBlogCommentsId(null);
+        }
+      } else {
+        res = await communityApi.deleteComment(
+          deleteTarget.postId!,
+          deleteTarget.id
+        );
+        setBlogCommentsMap((prev) => ({
+          ...prev,
+          [deleteTarget.postId!]: (prev[deleteTarget.postId!] || []).filter(
+            (c) => c.id !== deleteTarget.id
+          ),
+        }));
       }
+      const fallbackMessage =
+        deleteTarget.type === "community_post"
+          ? `Removed blog post "${deleteTarget.label}".`
+          : deleteTarget.type === "community_comment"
+          ? "Removed blog comment."
+          : `Deleted ${deleteTarget.label}.`;
       notify(
-        res.data?.message || `Deleted ${deleteTarget.label}.`,
+        res.data?.message || fallbackMessage,
         undefined,
         "warning"
       );
@@ -803,6 +906,19 @@ export default function AdminDashboardPage() {
     (j) => jobStatusFilter === "all" || j.status === jobStatusFilter
   );
 
+  const filteredBlogPosts = blogPosts.filter((post) => {
+    const q = blogSearch.toLowerCase();
+    return (
+      !q ||
+      post.title.toLowerCase().includes(q) ||
+      (post.subtitle || "").toLowerCase().includes(q) ||
+      post.body.toLowerCase().includes(q) ||
+      post.author_name.toLowerCase().includes(q) ||
+      (post.author_handle || "").toLowerCase().includes(q) ||
+      post.topic.toLowerCase().includes(q)
+    );
+  });
+
   const pendingCreativeCount = creativeApps.filter((a) =>
     ["pending", "under_review", "more_info_requested"].includes(a.status)
   ).length;
@@ -893,6 +1009,14 @@ export default function AdminDashboardPage() {
       label: "Jobs Moderation",
       icon: Briefcase,
       badge: jobsList.length,
+      showZeroBadge: true,
+      section: "Directory & Rosters",
+    },
+    {
+      id: "blog_moderation",
+      label: "Blog Moderation",
+      icon: FileText,
+      badge: blogPosts.length,
       showZeroBadge: true,
       section: "Directory & Rosters",
     },
@@ -2612,6 +2736,216 @@ export default function AdminDashboardPage() {
           )}
 
           {/* ═══════════════════════════════════════════════════════════════════
+              TAB: BLOG & COMMUNITY WRITE-UPS MODERATION
+             ═══════════════════════════════════════════════════════════════════ */}
+          {activeTab === "blog_moderation" && (
+            <div className="space-y-6">
+              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#171526]">
+                    Community Blog &amp; Write-Ups Moderation
+                  </h2>
+                  <p className="text-xs text-[#777386]">
+                    Inspect posts and comment threads across Explore Write-Ups. Permanently remove any harmful or policy-violating posts or comments from the author&apos;s account.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="w-full sm:w-72">
+                    <Input
+                      placeholder="Search title, content, author, @handle..."
+                      leftIcon={<Search className="w-4 h-4" />}
+                      value={blogSearch}
+                      onChange={(e) => setBlogSearch(e.target.value)}
+                    />
+                  </div>
+                  <Link
+                    href="/jobs?tab=explore"
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] hover:bg-[#EAE1FF]"
+                  >
+                    Open Public Blog <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {filteredBlogPosts.map((post) => {
+                  const commentsOpen = expandedBlogCommentsId === post.id;
+                  const postComments = blogCommentsMap[post.id] || [];
+                  return (
+                    <div
+                      key={post.id}
+                      className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4"
+                    >
+                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                        <div className="space-y-2 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="primary" size="sm">
+                              {post.topic}
+                            </Badge>
+                            <span className="text-xs font-bold text-[#171526]">
+                              {post.author_name}
+                            </span>
+                            {post.author_handle && (
+                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7952F5] text-[11px] font-bold">
+                                @{post.author_handle}
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-bold text-[#77738D] uppercase">
+                              {post.author_role.replace("_", " ")}
+                            </span>
+                            {post.created_at && (
+                              <span className="text-[11px] text-[#77738D]">
+                                • {new Date(post.created_at).toLocaleString()}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-base font-extrabold text-[#171526]">
+                            {post.title}
+                          </h3>
+                          {post.subtitle && (
+                            <p className="text-xs italic text-[#77738D]">
+                              {post.subtitle}
+                            </p>
+                          )}
+                          <p className="text-xs text-[#171526]/85 leading-relaxed line-clamp-4 whitespace-pre-line bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
+                            {post.body}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-4 text-xs text-[#77738D] pt-1">
+                            <span className="inline-flex items-center gap-1">
+                              <Heart className="w-3.5 h-3.5 text-[#7952F5]" />
+                              <strong>{post.likes_count}</strong> Likes
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MessageSquare className="w-3.5 h-3.5 text-[#7952F5]" />
+                              <strong>{post.comments_count}</strong> Comments
+                            </span>
+                            <span>• {post.read_time_minutes} min read</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Link
+                            href={`/jobs?tab=explore&post=${post.id}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7952F5] hover:border-[#7952F5]"
+                          >
+                            View on Feed <ExternalLink className="w-3 h-3" />
+                          </Link>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleToggleAdminBlogComments(post.id)}
+                            className="rounded-full"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+                            {commentsOpen
+                              ? "Hide Comments"
+                              : `Comments (${post.comments_count})`}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              setDeleteTarget({
+                                type: "community_post",
+                                id: post.id,
+                                label: post.title,
+                                email: `${post.author_name}${
+                                  post.author_handle ? ` (@${post.author_handle})` : ""
+                                }`,
+                              })
+                            }
+                            className="rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete Post
+                          </Button>
+                        </div>
+                      </div>
+
+                      {commentsOpen && (
+                        <div className="pt-4 border-t border-[#EEEAF5] space-y-2.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#77738D]">
+                            Comment Thread Moderation
+                          </p>
+                          {loadingBlogCommentsId === post.id ? (
+                            <p className="text-xs text-[#77738D]">Loading comments...</p>
+                          ) : postComments.length === 0 ? (
+                            <p className="text-xs text-[#77738D]">
+                              No comments on this write-up.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              {postComments.map((comment) => (
+                                <div
+                                  key={comment.id}
+                                  className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start justify-between gap-3"
+                                >
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                      <span className="font-bold text-[#171526]">
+                                        {comment.author_name}
+                                      </span>
+                                      {comment.author_handle && (
+                                        <span className="text-[11px] font-semibold text-[#7952F5]">
+                                          @{comment.author_handle}
+                                        </span>
+                                      )}
+                                      {comment.created_at && (
+                                        <span className="text-[10px] text-[#77738D]">
+                                          {new Date(comment.created_at).toLocaleString()}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-xs text-[#171526]/90 whitespace-pre-line">
+                                      {comment.content}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDeleteTarget({
+                                        type: "community_comment",
+                                        id: comment.id,
+                                        postId: post.id,
+                                        label: `Comment by ${comment.author_name}`,
+                                        email:
+                                          comment.content.length > 60
+                                            ? `${comment.content.slice(0, 60)}...`
+                                            : comment.content,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold shrink-0"
+                                  >
+                                    <Trash2 className="w-3 h-3" /> Delete Comment
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {filteredBlogPosts.length === 0 && (
+                  <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
+                    <p className="text-sm font-bold text-[#171526]">
+                      No blog write-ups match this search
+                    </p>
+                    <p className="text-xs text-[#77738D] mt-1">
+                      Try clearing your search filter or open the public Explore Write-Ups feed.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════════════
               TAB 7: SYSTEM BRAIN — GOVERNANCE, ANNOUNCEMENTS & AUDIT LOGS
              ═══════════════════════════════════════════════════════════════════ */}
           {activeTab === "system_brain" && (
@@ -3771,7 +4105,13 @@ export default function AdminDashboardPage() {
               </div>
               <div>
                 <h3 className="text-lg font-extrabold text-[#171526]">
-                  Permanently Delete {deleteTarget.type === "user" ? "Account" : "Application"}?
+                  {deleteTarget.type === "user"
+                    ? "Permanently Delete Account?"
+                    : deleteTarget.type === "community_post"
+                    ? "Delete Blog Post?"
+                    : deleteTarget.type === "community_comment"
+                    ? "Delete Blog Comment?"
+                    : "Permanently Delete Application?"}
                 </h3>
                 <p className="text-xs text-[#777386] mt-0.5">
                   <strong>{deleteTarget.label}</strong> ({deleteTarget.email})
@@ -3782,6 +4122,10 @@ export default function AdminDashboardPage() {
             <p className="text-xs text-[#777386] leading-relaxed mb-6">
               {deleteTarget.type === "user"
                 ? "This will permanently remove this account, its profile, portfolio items, job postings, and linked application history from the database. That email and @username will be freed to re-register immediately."
+                : deleteTarget.type === "community_post"
+                ? "This will permanently remove this write-up from the author's account and the public Explore blog feed, and log the moderation action."
+                : deleteTarget.type === "community_comment"
+                ? "This will permanently remove this comment from the blog discussion thread and log the moderation action."
                 : "This will permanently remove this application submission from the vetting queue so the applicant can submit a fresh registration with that email or @username."}
             </p>
 

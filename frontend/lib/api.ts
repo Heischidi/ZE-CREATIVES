@@ -306,4 +306,6 @@ export const communityApi = {
   addComment: (postId: string, data: Record<string, unknown>) =>
     api.post(`/community/posts/${postId}/comments`, data),
   deletePost: (postId: string) => api.delete(`/community/posts/${postId}`),
+  deleteComment: (postId: string, commentId: string) =>
+    api.delete(`/community/posts/${postId}/comments/${commentId}`),
 };

@@ -57,6 +57,7 @@ export interface CommunityCommentItem {
   author_handle?: string | null;
   author_role: string;
   is_verified_author: boolean;
+  can_delete?: boolean;
   content: string;
   created_at?: string | null;
 }
@@ -113,6 +114,9 @@ export function ExploreWriteupsFeed({
   highlightPostId?: string;
 }) {
   const { isAuthenticated, user } = useAuthStore();
+  const isAdmin =
+    isAuthenticated &&
+    (user?.role === "admin" || user?.role === "super_admin");
 
   const [visitorId, setVisitorId] = useState("");
   const [guestName, setGuestName] = useState("");
@@ -399,13 +403,52 @@ export function ExploreWriteupsFeed({
     }
   };
 
-  const handleDeletePost = async (postId: string) => {
+  const handleDeletePost = async (postId: string, title?: string) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        `Remove this blog write-up${title ? ` ("${title}")` : ""} permanently?`
+      )
+    ) {
+      return;
+    }
     try {
       await communityApi.deletePost(postId);
       setPosts((prev) => prev.filter((p) => p.id !== postId));
       setTotalPosts((prev) => Math.max(0, prev - 1));
     } catch {
       setErrorMsg("Could not delete that post.");
+    }
+  };
+
+  const handleDeleteComment = async (postId: string, commentId: string) => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm("Remove this comment permanently?")
+    ) {
+      return;
+    }
+    try {
+      const res = await communityApi.deleteComment(postId, commentId);
+      setCommentsByPost((prev) => ({
+        ...prev,
+        [postId]: (prev[postId] || []).filter((c) => c.id !== commentId),
+      }));
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {
+                ...p,
+                comments_count:
+                  typeof res.data?.comments_count === "number"
+                    ? res.data.comments_count
+                    : Math.max(0, p.comments_count - 1),
+              }
+            : p
+        )
+      );
+    } catch {
+      setErrorMsg("Could not delete that comment.");
     }
   };
 
@@ -744,14 +787,15 @@ export function ExploreWriteupsFeed({
                       )}
                     </button>
 
-                    {post.can_delete && (
+                    {(post.can_delete || isAdmin) && (
                       <button
                         type="button"
-                        onClick={() => handleDeletePost(post.id)}
-                        title="Delete write-up"
-                        className="p-2 rounded-full bg-white/80 border border-[#EAE1FF] text-[#77738D] hover:text-rose-600 hover:border-rose-200 transition-colors"
+                        onClick={() => handleDeletePost(post.id, post.title)}
+                        title={isAdmin ? "Remove post as Admin" : "Delete write-up"}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-50/80 border border-rose-200 text-xs font-bold text-rose-600 hover:bg-rose-100 hover:border-rose-300 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
+                        <span>{isAdmin ? "Remove Post" : "Delete"}</span>
                       </button>
                     )}
                   </div>
@@ -802,9 +846,27 @@ export function ExploreWriteupsFeed({
                                       )}
                                     </span>
                                   </div>
-                                  <span className="text-[10px] text-[#77738D]">
-                                    {formatRelativeTime(comment.created_at)}
-                                  </span>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-[10px] text-[#77738D]">
+                                      {formatRelativeTime(comment.created_at)}
+                                    </span>
+                                    {(comment.can_delete || isAdmin) && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleDeleteComment(post.id, comment.id)
+                                        }
+                                        title={
+                                          isAdmin
+                                            ? "Remove comment as Admin"
+                                            : "Delete comment"
+                                        }
+                                        className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                                 <p className="text-xs sm:text-sm text-[#171526]/90 whitespace-pre-line leading-relaxed">
                                   {comment.content}
