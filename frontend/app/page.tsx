@@ -172,8 +172,9 @@ export default function HomePage() {
               </div>
 
               <h1 className="text-4xl sm:text-6xl xl:text-[68px] font-semibold text-[#171526] tracking-tight leading-[1.04] mb-6">
-                Connecting Creatives, Clients &amp;{" "}
-                <span className="gradient-text-violet italic font-medium">Ideas.</span>
+                Connecting{" "}
+                <span className="gradient-text-violet italic font-medium">Creatives,</span>{" "}
+                Clients &amp; Ideas.
               </h1>
 
               <p className="text-base sm:text-lg text-[#77738D] leading-relaxed max-w-xl mb-8">
