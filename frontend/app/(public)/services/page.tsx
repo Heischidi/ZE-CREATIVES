@@ -66,6 +66,12 @@ const HOW_IT_WORKS_STEPS = [
 
 export default function ServicesByZePage() {
   const [copiedField, setCopiedField] = useState<"email" | "phone" | null>(null);
+  const [mobileActiveServiceCode, setMobileActiveServiceCode] = useState<string>("01");
+
+  const activeMobileService =
+    SERVICES_BY_ZE_CATEGORIES.find(
+      (cat) => cat.code === mobileActiveServiceCode
+    ) || SERVICES_BY_ZE_CATEGORIES[0];
 
   const handleCopy = (field: "email" | "phone", value: string) => {
     if (typeof window === "undefined") return;
@@ -173,7 +179,89 @@ export default function ServicesByZePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Mobile 4-Per-Line Service Grid + Selected Detail Drawer (< sm) */}
+            <div className="sm:hidden space-y-4">
+              <div className="grid grid-cols-4 gap-2">
+                {SERVICES_BY_ZE_CATEGORIES.map((cat, idx) => {
+                  const Icon = CATEGORY_ICONS[idx % CATEGORY_ICONS.length];
+                  const isActive = cat.code === activeMobileService.code;
+                  return (
+                    <button
+                      key={cat.code}
+                      type="button"
+                      onClick={() => setMobileActiveServiceCode(cat.code)}
+                      className={`p-2 rounded-2xl border text-center flex flex-col items-center justify-between gap-1.5 transition-all ${
+                        isActive
+                          ? "bg-[#EAE1FF] border-[#7952F5] text-[#171526] ring-1 ring-[#7952F5]/30 shadow-sm"
+                          : "glass-panel border-white/80 text-[#77738D]"
+                      }`}
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold ${
+                          isActive
+                            ? "bg-[#7952F5] text-white"
+                            : "bg-[#F4F0FF] text-[#7952F5]"
+                        }`}
+                      >
+                        {cat.code}
+                      </span>
+                      <Icon className="w-4 h-4 text-[#7952F5] shrink-0" />
+                      <span className="text-[9px] font-extrabold leading-tight line-clamp-2 text-[#171526]">
+                        {cat.title}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Mobile Service Scope Card */}
+              <GlassCard variant="strong" className="p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-0.5 rounded-lg bg-[#7952F5] text-white text-[10px] font-extrabold">
+                    {activeMobileService.code}
+                  </span>
+                  <span className="text-[10px] font-bold text-[#77738D]">
+                    {activeMobileService.scopes.length} capabilities
+                  </span>
+                </div>
+                <h3 className="text-lg font-extrabold text-[#171526]">
+                  {activeMobileService.title}
+                </h3>
+                <p className="text-xs text-[#77738D] leading-relaxed">
+                  {activeMobileService.summary}
+                </p>
+                <ul className="pt-3 border-t border-[#EAE1FF] grid grid-cols-1 gap-2">
+                  {activeMobileService.scopes.map((scope) => (
+                    <li
+                      key={scope}
+                      className="flex items-start gap-2 text-xs font-medium text-[#171526]"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#7952F5] shrink-0 mt-0.5" />
+                      <span>{scope}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="pt-3 border-t border-[#EAE1FF]/80 flex items-center justify-between">
+                  <a
+                    href={`mailto:${SERVICES_BY_ZE_CONTACT.email}?subject=${encodeURIComponent(
+                      `Services by Zë Inquiry: ${activeMobileService.code}. ${activeMobileService.title}`
+                    )}`}
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-[#7952F5]"
+                  >
+                    Inquire via Email <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                  <a
+                    href="#contact-services"
+                    className="text-[11px] font-semibold text-[#77738D]"
+                  >
+                    Contact ↓
+                  </a>
+                </div>
+              </GlassCard>
+            </div>
+
+            {/* Tablet / Desktop 2-Column Service Cards (>= sm) */}
+            <div className="hidden sm:grid sm:grid-cols-2 gap-6">
               {SERVICES_BY_ZE_CATEGORIES.map((cat, idx) => {
                 const Icon = CATEGORY_ICONS[idx % CATEGORY_ICONS.length];
                 const isLastOdd = idx === SERVICES_BY_ZE_CATEGORIES.length - 1;
@@ -267,20 +355,20 @@ export default function ServicesByZePage() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-4 gap-2 sm:gap-5">
               {HOW_IT_WORKS_STEPS.map((item) => (
                 <div
                   key={item.step}
-                  className="glass-panel rounded-3xl p-5 flex flex-col justify-between"
+                  className="glass-panel rounded-2xl sm:rounded-3xl p-2.5 sm:p-5 flex flex-col items-center sm:items-stretch text-center sm:text-left justify-between"
                 >
                   <div>
-                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-xs flex items-center justify-center mb-4 shadow-sm">
+                    <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white font-extrabold text-[10px] sm:text-xs flex items-center justify-center mb-2 sm:mb-4 mx-auto sm:mx-0 shadow-sm">
                       {item.step}
                     </div>
-                    <h3 className="text-base font-extrabold text-[#171526] mb-1.5">
+                    <h3 className="text-[10px] sm:text-base font-extrabold text-[#171526] leading-tight sm:mb-1.5">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-[#77738D] leading-relaxed">
+                    <p className="hidden sm:block text-xs text-[#77738D] leading-relaxed">
                       {item.desc}
                     </p>
                   </div>

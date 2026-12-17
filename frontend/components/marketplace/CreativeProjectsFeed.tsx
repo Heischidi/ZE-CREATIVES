@@ -82,6 +82,12 @@ export function CreativeProjectsFeed() {
   }, [search, selectedCategory]);
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setViewMode("grid");
+    }
+  }, []);
+
+  useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
 
@@ -203,19 +209,28 @@ export function CreativeProjectsFeed() {
           className={
             viewMode === "stream"
               ? "max-w-2xl mx-auto space-y-6"
-              : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+              : "grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6"
           }
         >
-          {[1, 2, 3].map((n) => (
+          {[1, 2, 3, 4].map((n) => (
             <div
               key={n}
-              className="glass-panel rounded-[2rem] overflow-hidden h-[420px] animate-pulse"
+              className={
+                viewMode === "stream"
+                  ? "glass-panel rounded-[2rem] overflow-hidden h-[420px] animate-pulse"
+                  : "glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-28 sm:h-80 animate-pulse"
+              }
             >
-              <div className="h-64 bg-[#EAE1FF]/80" />
-              <div className="p-6 space-y-3">
-                <div className="h-5 w-48 bg-[#EAE1FF]/90 rounded-full" />
-                <div className="h-3 w-full bg-[#EAE1FF]/70 rounded-full" />
-                <div className="h-3 w-2/3 bg-[#EAE1FF]/60 rounded-full" />
+              <div
+                className={
+                  viewMode === "stream"
+                    ? "h-64 bg-[#EAE1FF]/80"
+                    : "h-16 sm:h-48 bg-[#EAE1FF]/80"
+                }
+              />
+              <div className="p-2 sm:p-6 space-y-1.5 sm:space-y-3">
+                <div className="h-2.5 sm:h-4 w-full sm:w-48 bg-[#EAE1FF]/90 rounded-full" />
+                <div className="h-2 sm:h-3 w-3/4 sm:w-full bg-[#EAE1FF]/70 rounded-full" />
               </div>
             </div>
           ))}
@@ -439,16 +454,20 @@ export function CreativeProjectsFeed() {
           })}
         </div>
       ) : (
-        /* Grid Gallery Mode */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        /* Grid Gallery Mode (4-per-line compact tiles on phones, 2-3 cols on larger screens) */
+        <div className="grid grid-cols-4 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-6">
           {projects.map((proj) => (
-            <GlassCard
-              key={proj.id}
-              interactive
-              className="overflow-hidden flex flex-col justify-between"
-            >
-              <div>
-                <div className="aspect-[16/10] w-full bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] overflow-hidden relative">
+            <React.Fragment key={proj.id}>
+              {/* Mobile 4-up compact tile */}
+              <Link
+                href={
+                  proj.creative_id
+                    ? `/creatives/${proj.creative_id}`
+                    : "/creatives"
+                }
+                className="sm:hidden glass-panel rounded-2xl p-1.5 flex flex-col items-center text-center gap-1.5 h-full active:scale-[0.98] transition-transform"
+              >
+                <div className="w-full aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
                   {proj.cover_image_url ? (
                     <img
                       src={proj.cover_image_url}
@@ -456,58 +475,88 @@ export function CreativeProjectsFeed() {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center p-5 text-center">
-                      <span className="text-sm font-extrabold text-[#7952F5]">
+                    <div className="w-full h-full flex items-center justify-center p-1 text-center">
+                      <span className="text-[9px] font-extrabold text-[#7952F5] line-clamp-2">
                         {proj.title}
                       </span>
                     </div>
                   )}
-                  {proj.category_name && (
-                    <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[10px] font-bold text-[#7952F5]">
-                      {proj.category_name}
-                    </span>
-                  )}
                 </div>
+                <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                  {proj.title}
+                </p>
+                <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
+                  {proj.creator_username ? `@${proj.creator_username}` : proj.creator_name}
+                </p>
+              </Link>
 
-                <div className="p-5 space-y-2.5">
-                  <h3 className="text-base font-extrabold text-[#171526] line-clamp-1">
-                    {proj.title}
-                  </h3>
-                  {proj.description && (
-                    <p className="text-xs text-[#77738D] line-clamp-2 leading-relaxed">
-                      {proj.description}
+              {/* Desktop / Tablet Grid Card */}
+              <GlassCard
+                interactive
+                className="hidden sm:flex overflow-hidden flex-col justify-between"
+              >
+                <div>
+                  <div className="aspect-[16/10] w-full bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] overflow-hidden relative">
+                    {proj.cover_image_url ? (
+                      <img
+                        src={proj.cover_image_url}
+                        alt={proj.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center p-5 text-center">
+                        <span className="text-sm font-extrabold text-[#7952F5]">
+                          {proj.title}
+                        </span>
+                      </div>
+                    )}
+                    {proj.category_name && (
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[10px] font-bold text-[#7952F5]">
+                        {proj.category_name}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-5 space-y-2.5">
+                    <h3 className="text-base font-extrabold text-[#171526] line-clamp-1">
+                      {proj.title}
+                    </h3>
+                    {proj.description && (
+                      <p className="text-xs text-[#77738D] line-clamp-2 leading-relaxed">
+                        {proj.description}
+                      </p>
+                    )}
+                    <p className="text-xs font-bold text-[#7952F5]">
+                      By {proj.creator_name}
+                      {proj.creator_username ? ` (@${proj.creator_username})` : ""}
                     </p>
-                  )}
-                  <p className="text-xs font-bold text-[#7952F5]">
-                    By {proj.creator_name}
-                    {proj.creator_username ? ` (@${proj.creator_username})` : ""}
-                  </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-[#EAE1FF]/60">
-                <Link
-                  href={
-                    proj.creative_id
-                      ? `/creatives/${proj.creative_id}`
-                      : "/creatives"
-                  }
-                  className="text-xs font-bold text-[#171526] hover:text-[#7952F5] inline-flex items-center gap-1"
-                >
-                  View Creator <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-                {proj.project_url && (
-                  <a
-                    href={proj.project_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs font-semibold text-[#77738D] hover:text-[#7952F5] inline-flex items-center gap-1"
+                <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-2 border-t border-[#EAE1FF]/60">
+                  <Link
+                    href={
+                      proj.creative_id
+                        ? `/creatives/${proj.creative_id}`
+                        : "/creatives"
+                    }
+                    className="text-xs font-bold text-[#171526] hover:text-[#7952F5] inline-flex items-center gap-1"
                   >
-                    Live <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
-            </GlassCard>
+                    View Creator <ArrowUpRight className="w-3.5 h-3.5" />
+                  </Link>
+                  {proj.project_url && (
+                    <a
+                      href={proj.project_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-semibold text-[#77738D] hover:text-[#7952F5] inline-flex items-center gap-1"
+                    >
+                      Live <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </GlassCard>
+            </React.Fragment>
           ))}
         </div>
       )}

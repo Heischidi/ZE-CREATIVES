@@ -73,13 +73,13 @@ export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {
     job.location || job.country || "Remote / Global";
 
   return (
-    <GlassCard
-      interactive
-      className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
-    >
-      {/* Left: Company Logo + Title + Metadata */}
-      <div className="flex items-start gap-4 flex-1 min-w-0">
-        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] border border-white/80 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+    <>
+      {/* Mobile Compact 4-Up Grid Tile (< sm) */}
+      <Link
+        href={`/jobs/${job.id}`}
+        className="sm:hidden glass-panel rounded-2xl p-2 flex flex-col items-center text-center justify-between gap-1.5 h-full active:scale-[0.98] transition-transform"
+      >
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] border border-white/80 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
           {logoUrl ? (
             <img
               src={logoUrl}
@@ -87,90 +87,119 @@ export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {
               className="w-full h-full object-cover"
             />
           ) : (
-            <span className="text-sm font-extrabold text-[#7952F5]">
+            <span className="text-xs font-extrabold text-[#7952F5]">
               {initials || "Zë"}
             </span>
           )}
         </div>
+        <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-2 w-full">
+          {job.title}
+        </p>
+        <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
+          {company}
+        </p>
+      </Link>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-xs font-bold text-[#77738D]">{company}</span>
-            {categoryLabel && (
-              <Badge variant="subtle" size="sm">
-                {categoryLabel}
-              </Badge>
-            )}
-            {job.is_featured && (
-              <Badge variant="primary" size="sm" className="gap-1">
-                <Sparkles className="w-2.5 h-2.5" /> Featured
-              </Badge>
-            )}
-          </div>
-
-          <Link
-            href={`/jobs/${job.id}`}
-            className="text-base sm:text-lg font-extrabold text-[#171526] hover:text-[#7952F5] transition-colors block truncate"
-          >
-            {job.title}
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs text-[#77738D]">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="w-3.5 h-3.5 text-[#7952F5]" />
-              {locationText}
-            </span>
-            {job.work_arrangement && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F0FF] text-[#7952F5] font-semibold text-[11px]">
-                {formatEnumLabel(job.work_arrangement)}
-              </span>
-            )}
-            {job.employment_type && (
-              <span className="inline-flex items-center gap-1">
-                <Briefcase className="w-3.5 h-3.5 text-[#77738D]" />
-                {formatEnumLabel(job.employment_type)}
-              </span>
-            )}
-            {job.experience_level && (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-[#77738D]" />
-                {formatEnumLabel(job.experience_level)}
+      {/* Tablet / Desktop Horizontal Row (>= sm) */}
+      <GlassCard
+        interactive
+        className="hidden sm:flex p-5 sm:p-6 flex-col lg:flex-row lg:items-center justify-between gap-5"
+      >
+        {/* Left: Company Logo + Title + Metadata */}
+        <div className="flex items-start gap-4 flex-1 min-w-0">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF] border border-white/80 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+            {logoUrl ? (
+              <img
+                src={logoUrl}
+                alt={company}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span className="text-sm font-extrabold text-[#7952F5]">
+                {initials || "Zë"}
               </span>
             )}
           </div>
 
-          {skillLabels.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {skillLabels.map((label) => (
-                <span
-                  key={label}
-                  className="px-2.5 py-0.5 rounded-full bg-white/80 border border-[#EAE1FF] text-[11px] font-medium text-[#77738D]"
-                >
-                  {label}
-                </span>
-              ))}
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <span className="text-xs font-bold text-[#77738D]">{company}</span>
+              {categoryLabel && (
+                <Badge variant="subtle" size="sm">
+                  {categoryLabel}
+                </Badge>
+              )}
+              {job.is_featured && (
+                <Badge variant="primary" size="sm" className="gap-1">
+                  <Sparkles className="w-2.5 h-2.5" /> Featured
+                </Badge>
+              )}
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* Right: Salary & View Opportunity CTA */}
-      <div className="flex sm:flex-row lg:flex-col items-center lg:items-end justify-between gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 border-[#EAE1FF] shrink-0">
-        <div className="text-left lg:text-right">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[#77738D] block">
-            Compensation
-          </span>
-          <p className="text-sm sm:text-base font-extrabold text-[#171526]">
-            {formatSalary(job)}
-          </p>
+            <Link
+              href={`/jobs/${job.id}`}
+              className="text-base sm:text-lg font-extrabold text-[#171526] hover:text-[#7952F5] transition-colors block truncate"
+            >
+              {job.title}
+            </Link>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-2 text-xs text-[#77738D]">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-[#7952F5]" />
+                {locationText}
+              </span>
+              {job.work_arrangement && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F0FF] text-[#7952F5] font-semibold text-[11px]">
+                  {formatEnumLabel(job.work_arrangement)}
+                </span>
+              )}
+              {job.employment_type && (
+                <span className="inline-flex items-center gap-1">
+                  <Briefcase className="w-3.5 h-3.5 text-[#77738D]" />
+                  {formatEnumLabel(job.employment_type)}
+                </span>
+              )}
+              {job.experience_level && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-[#77738D]" />
+                  {formatEnumLabel(job.experience_level)}
+                </span>
+              )}
+            </div>
+
+            {skillLabels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {skillLabels.map((label) => (
+                  <span
+                    key={label}
+                    className="px-2.5 py-0.5 rounded-full bg-white/80 border border-[#EAE1FF] text-[11px] font-medium text-[#77738D]"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <Link href={`/jobs/${job.id}`}>
-          <Button variant="navy" size="sm" className="px-4 py-2">
-            View Opportunity <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </Link>
-      </div>
-    </GlassCard>
+        {/* Right: Salary & View Opportunity CTA */}
+        <div className="flex sm:flex-row lg:flex-col items-center lg:items-end justify-between gap-3 pt-4 lg:pt-0 border-t lg:border-t-0 border-[#EAE1FF] shrink-0">
+          <div className="text-left lg:text-right">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#77738D] block">
+              Compensation
+            </span>
+            <p className="text-sm sm:text-base font-extrabold text-[#171526]">
+              {formatSalary(job)}
+            </p>
+          </div>
+
+          <Link href={`/jobs/${job.id}`}>
+            <Button variant="navy" size="sm" className="px-4 py-2">
+              View Opportunity <ArrowRight className="w-3.5 h-3.5" />
+            </Button>
+          </Link>
+        </div>
+      </GlassCard>
+    </>
   );
 }

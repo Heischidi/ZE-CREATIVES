@@ -88,140 +88,184 @@ export function CreativeProfileCard({ creative }: { creative: CreativeCardData }
       : "bg-white/90 text-[#77738D] border-[#EAE1FF]";
 
   return (
-    <GlassCard interactive className="overflow-hidden flex flex-col group">
-      {/* Consistent 16:10 Portfolio Cover Visual */}
+    <>
+      {/* Mobile Compact 4-Up Grid Tile (< sm) */}
       <Link
         href={`/creatives/${creative.id}`}
-        className="relative block h-48 w-full overflow-hidden bg-[#F4F0FF]"
+        className="sm:hidden glass-panel rounded-2xl p-1.5 flex flex-col items-center text-center gap-1.5 h-full active:scale-[0.98] transition-transform"
       >
-        <img
-          src={coverSrc}
-          alt={creative.name}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#171526]/45 via-transparent to-transparent" />
-
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-md text-[10px] font-bold text-[#171526] shadow-sm">
-            <ShieldCheck className="w-3 h-3 text-[#7952F5]" />
-            Verified Creative
+        <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
+          {creative.avatarUrl || coverSrc ? (
+            <img
+              src={creative.avatarUrl || coverSrc}
+              alt={creative.name}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-sm font-extrabold text-[#7952F5]">
+              {creative.name[0] || "C"}
+            </div>
+          )}
+          <span
+            title="Verified Creative"
+            className="absolute top-1 right-1 w-4 h-4 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center shadow-sm"
+          >
+            <ShieldCheck className="w-2.5 h-2.5 text-[#7952F5]" />
           </span>
           <span
-            className={`px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md shadow-sm ${availStyle}`}
-          >
-            {creative.availabilityLabel}
-          </span>
+            className={`absolute bottom-1 right-1 w-2 h-2 rounded-full border border-white ${
+              creative.availabilityKey === "available"
+                ? "bg-emerald-500"
+                : creative.availabilityKey === "open_to_offers"
+                ? "bg-[#7952F5]"
+                : "bg-[#77738D]"
+            }`}
+          />
         </div>
-
-        {/* Real Portfolio Thumbnails Strip (if uploaded) */}
-        {thumbs.length > 0 && (
-          <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
-            {thumbs.map((thumb, idx) => (
-              <div
-                key={idx}
-                className="w-9 h-9 rounded-lg overflow-hidden border border-white/85 shadow-sm bg-white"
-              >
-                <img
-                  src={thumb}
-                  alt={`${creative.name} work ${idx + 1}`}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        <p className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+          {creative.name}
+        </p>
+        <p className="text-[8.5px] font-semibold text-[#7952F5] leading-tight line-clamp-1 w-full">
+          {creative.discipline || (creative.username ? `@${creative.username}` : "Creative")}
+        </p>
       </Link>
 
-      {/* Card Body */}
-      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
-        <div>
-          {/* Avatar + Identity */}
-          <div className="flex items-start gap-3.5 -mt-11 mb-3.5 relative z-10">
-            <div className="w-16 h-16 rounded-2xl border-[3px] border-white bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white flex items-center justify-center font-extrabold text-xl shadow-md overflow-hidden shrink-0">
-              {creative.avatarUrl ? (
-                <img
-                  src={creative.avatarUrl}
-                  alt={creative.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span>{creative.name[0] || "C"}</span>
-              )}
-            </div>
+      {/* Tablet / Desktop Full Card (>= sm) */}
+      <GlassCard interactive className="hidden sm:flex overflow-hidden flex-col group">
+        {/* Consistent 16:10 Portfolio Cover Visual */}
+        <Link
+          href={`/creatives/${creative.id}`}
+          className="relative block h-48 w-full overflow-hidden bg-[#F4F0FF]"
+        >
+          <img
+            src={coverSrc}
+            alt={creative.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171526]/45 via-transparent to-transparent" />
 
-            <div className="pt-6 min-w-0">
-              <Link
-                href={`/creatives/${creative.id}`}
-                className="text-base font-extrabold text-[#171526] hover:text-[#7952F5] transition-colors flex items-center gap-1.5 truncate"
-              >
-                <span className="truncate">{creative.name}</span>
-                <ShieldCheck className="w-4 h-4 text-[#7952F5] shrink-0" />
-              </Link>
-              <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                {creative.username && (
-                  <span className="text-[11px] font-bold text-[#7952F5]">
-                    @{creative.username}
-                  </span>
-                )}
-                {creative.member_id && (
-                  <span className="text-[10px] font-mono text-[#77738D]">
-                    • {creative.member_id}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs font-bold text-[#171526] line-clamp-1 mb-0.5">
-            {creative.headline}
-          </p>
-          <p className="text-xs font-semibold text-[#7952F5] mb-2.5">
-            {creative.discipline}
-          </p>
-
-          <div className="flex items-center justify-between text-[11px] text-[#77738D] mb-3">
-            <span className="inline-flex items-center gap-1 truncate">
-              <MapPin className="w-3 h-3 text-[#7952F5]" />
-              {creative.location}
+          <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/85 backdrop-blur-md text-[10px] font-bold text-[#171526] shadow-sm">
+              <ShieldCheck className="w-3 h-3 text-[#7952F5]" />
+              Verified Creative
             </span>
-            {typeof creative.workCount === "number" && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[#171526] font-semibold">
-                <ImageIcon className="w-3 h-3 text-[#7952F5]" />
-                {creative.workCount} Works
-              </span>
-            )}
+            <span
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md shadow-sm ${availStyle}`}
+            >
+              {creative.availabilityLabel}
+            </span>
           </div>
 
-          {creative.tags && creative.tags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-4">
-              {creative.tags.slice(0, 4).map((tag) => (
-                <span
-                  key={tag}
-                  className="px-2.5 py-0.5 rounded-full bg-white/80 border border-[#EAE1FF] text-[10px] font-semibold text-[#77738D]"
+          {/* Real Portfolio Thumbnails Strip (if uploaded) */}
+          {thumbs.length > 0 && (
+            <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
+              {thumbs.map((thumb, idx) => (
+                <div
+                  key={idx}
+                  className="w-9 h-9 rounded-lg overflow-hidden border border-white/85 shadow-sm bg-white"
                 >
-                  {tag}
-                </span>
+                  <img
+                    src={thumb}
+                    alt={`${creative.name} work ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               ))}
             </div>
           )}
-        </div>
+        </Link>
 
-        <div className="pt-3.5 border-t border-[#EAE1FF] flex items-center justify-between gap-3">
+        {/* Card Body */}
+        <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
           <div>
-            <span className="text-[10px] uppercase tracking-wider font-bold text-[#77738D] block">
-              Rate
-            </span>
-            <span className="text-sm font-extrabold text-[#171526]">
-              {creative.rateLabel || "Contact for Rate"}
-            </span>
+            {/* Avatar + Identity */}
+            <div className="flex items-start gap-3.5 -mt-11 mb-3.5 relative z-10">
+              <div className="w-16 h-16 rounded-2xl border-[3px] border-white bg-gradient-to-br from-[#7952F5] to-[#9B55FF] text-white flex items-center justify-center font-extrabold text-xl shadow-md overflow-hidden shrink-0">
+                {creative.avatarUrl ? (
+                  <img
+                    src={creative.avatarUrl}
+                    alt={creative.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>{creative.name[0] || "C"}</span>
+                )}
+              </div>
+
+              <div className="pt-6 min-w-0">
+                <Link
+                  href={`/creatives/${creative.id}`}
+                  className="text-base font-extrabold text-[#171526] hover:text-[#7952F5] transition-colors flex items-center gap-1.5 truncate"
+                >
+                  <span className="truncate">{creative.name}</span>
+                  <ShieldCheck className="w-4 h-4 text-[#7952F5] shrink-0" />
+                </Link>
+                <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                  {creative.username && (
+                    <span className="text-[11px] font-bold text-[#7952F5]">
+                      @{creative.username}
+                    </span>
+                  )}
+                  {creative.member_id && (
+                    <span className="text-[10px] font-mono text-[#77738D]">
+                      • {creative.member_id}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-xs font-bold text-[#171526] line-clamp-1 mb-0.5">
+              {creative.headline}
+            </p>
+            <p className="text-xs font-semibold text-[#7952F5] mb-2.5">
+              {creative.discipline}
+            </p>
+
+            <div className="flex items-center justify-between text-[11px] text-[#77738D] mb-3">
+              <span className="inline-flex items-center gap-1 truncate">
+                <MapPin className="w-3 h-3 text-[#7952F5]" />
+                {creative.location}
+              </span>
+              {typeof creative.workCount === "number" && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[#171526] font-semibold">
+                  <ImageIcon className="w-3 h-3 text-[#7952F5]" />
+                  {creative.workCount} Works
+                </span>
+              )}
+            </div>
+
+            {creative.tags && creative.tags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-4">
+                {creative.tags.slice(0, 4).map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-0.5 rounded-full bg-white/80 border border-[#EAE1FF] text-[10px] font-semibold text-[#77738D]"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
-          <Link href={`/creatives/${creative.id}`}>
-            <Button variant="secondary" size="sm" className="px-4">
-              View Portfolio <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          </Link>
+
+          <div className="pt-3.5 border-t border-[#EAE1FF] flex items-center justify-between gap-3">
+            <div>
+              <span className="text-[10px] uppercase tracking-wider font-bold text-[#77738D] block">
+                Rate
+              </span>
+              <span className="text-sm font-extrabold text-[#171526]">
+                {creative.rateLabel || "Contact for Rate"}
+              </span>
+            </div>
+            <Link href={`/creatives/${creative.id}`}>
+              <Button variant="secondary" size="sm" className="px-4">
+                View Portfolio <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </Link>
+          </div>
         </div>
-      </div>
-    </GlassCard>
+      </GlassCard>
+    </>
   );
 }

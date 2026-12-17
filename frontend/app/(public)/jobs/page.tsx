@@ -175,10 +175,10 @@ function JobsPageContent() {
       const finalItems =
         selectedCategoryId && !isUuid
           ? items.filter((j) =>
-              (j.category?.name || j.category_name || "")
-                .toLowerCase()
-                .includes(selectedCategoryId.toLowerCase())
-            )
+            (j.category?.name || j.category_name || "")
+              .toLowerCase()
+              .includes(selectedCategoryId.toLowerCase())
+          )
           : items;
       setJobs(finalItems);
       setTotalJobs(
@@ -251,11 +251,10 @@ function JobsPageContent() {
           <button
             type="button"
             onClick={() => setSelectedCategoryId("")}
-            className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-              !selectedCategoryId
+            className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${!selectedCategoryId
                 ? "bg-[#7952F5] text-white shadow-sm"
                 : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
-            }`}
+              }`}
           >
             All Disciplines
           </button>
@@ -266,11 +265,10 @@ function JobsPageContent() {
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategoryId(cat.id)}
-                className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
-                  active
+                className={`w-full text-left px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${active
                     ? "bg-[#7952F5] text-white shadow-sm"
                     : "text-[#77738D] hover:bg-[#F4F0FF] hover:text-[#171526]"
-                }`}
+                  }`}
               >
                 {cat.name}
               </button>
@@ -309,11 +307,10 @@ function JobsPageContent() {
                 key={item.label}
                 type="button"
                 onClick={() => setWorkArrangement(item.value)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                  active
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all ${active
                     ? "bg-[#EAE1FF] border-[#7952F5] text-[#7952F5]"
                     : "bg-white/65 border-[#EAE1FF] text-[#77738D] hover:text-[#171526]"
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -389,11 +386,10 @@ function JobsPageContent() {
                     </div>
                     <h2 className="text-sm sm:text-base font-extrabold text-[#171526] mt-1">
                       {pendingBanner.firstName
-                        ? `Welcome, ${pendingBanner.firstName}! Your ${
-                            pendingBanner.role === "client"
-                              ? "Client Partner"
-                              : "Creative Studio"
-                          } submission is under review.`
+                        ? `Welcome, ${pendingBanner.firstName}! Your ${pendingBanner.role === "client"
+                          ? "Client Partner"
+                          : "Creative Studio"
+                        } submission is under review.`
                         : "Your registration has been received for Super Admin vetting."}
                     </h2>
                     <p className="text-xs text-[#77738D] mt-0.5 leading-relaxed">
@@ -445,11 +441,10 @@ function JobsPageContent() {
                     key={tab.id}
                     type="button"
                     onClick={() => handleSwitchTab(tab.id)}
-                    className={`relative px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-colors flex items-center gap-2 ${
-                      isActive
+                    className={`relative px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-colors flex items-center gap-2 ${isActive
                         ? "text-white"
                         : "text-[#77738D] hover:text-[#171526]"
-                    }`}
+                      }`}
                   >
                     {isActive && (
                       <motion.span
@@ -544,28 +539,29 @@ function JobsPageContent() {
                   )}
 
                   {isLoading ? (
-                    <div className="space-y-4">
+                    <div className="grid grid-cols-4 sm:grid-cols-1 gap-2 sm:gap-4">
                       {[1, 2, 3, 4].map((n) => (
                         <div
                           key={n}
-                          className="glass-panel rounded-3xl p-6 h-32 animate-pulse flex items-center justify-between gap-4"
+                          className="glass-panel rounded-2xl sm:rounded-3xl p-2.5 sm:p-6 h-28 sm:h-32 animate-pulse flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4"
                         >
-                          <div className="flex items-center gap-4 flex-1">
-                            <div className="w-14 h-14 rounded-2xl bg-[#EAE1FF]/80" />
-                            <div className="space-y-2.5 flex-1 max-w-md">
-                              <div className="h-3 w-32 bg-[#EAE1FF]/70 rounded-full" />
-                              <div className="h-5 w-64 bg-[#EAE1FF]/90 rounded-full" />
-                              <div className="h-3 w-48 bg-[#EAE1FF]/60 rounded-full" />
+                          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 flex-1">
+                            <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-[#EAE1FF]/80 shrink-0" />
+                            <div className="space-y-1.5 sm:space-y-2.5 flex-1 w-full max-w-md">
+                              <div className="h-2.5 sm:h-3 w-full sm:w-32 bg-[#EAE1FF]/70 rounded-full" />
+                              <div className="h-3 sm:h-5 w-3/4 sm:w-64 bg-[#EAE1FF]/90 rounded-full mx-auto sm:mx-0" />
                             </div>
                           </div>
-                          <div className="h-9 w-36 bg-[#EAE1FF]/80 rounded-full" />
+                          <div className="hidden sm:block h-9 w-36 bg-[#EAE1FF]/80 rounded-full" />
                         </div>
                       ))}
                     </div>
                   ) : jobs.length > 0 ? (
-                    jobs.map((job) => (
-                      <OpportunityRowCard key={job.id} job={job} />
-                    ))
+                    <div className="grid grid-cols-4 sm:grid-cols-1 gap-2 sm:gap-4">
+                      {jobs.map((job) => (
+                        <OpportunityRowCard key={job.id} job={job} />
+                      ))}
+                    </div>
                   ) : (
                     <EmptyState
                       icon={<Briefcase className="w-6 h-6" />}

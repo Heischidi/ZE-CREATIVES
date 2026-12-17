@@ -356,23 +356,23 @@ function CreativesDirectoryContent() {
               )}
 
               {isLoading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div className="grid grid-cols-4 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-6">
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div
                       key={n}
-                      className="glass-panel rounded-3xl overflow-hidden h-96 animate-pulse"
+                      className="glass-panel rounded-2xl sm:rounded-3xl overflow-hidden h-28 sm:h-96 animate-pulse"
                     >
-                      <div className="h-48 bg-[#EAE1FF]/80" />
-                      <div className="p-6 space-y-3">
-                        <div className="h-4 w-36 bg-[#EAE1FF]/90 rounded-full" />
-                        <div className="h-3 w-48 bg-[#EAE1FF]/70 rounded-full" />
-                        <div className="h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
+                      <div className="h-16 sm:h-48 bg-[#EAE1FF]/80" />
+                      <div className="p-2 sm:p-6 space-y-1.5 sm:space-y-3">
+                        <div className="h-2.5 sm:h-4 w-full sm:w-36 bg-[#EAE1FF]/90 rounded-full" />
+                        <div className="h-2 sm:h-3 w-3/4 sm:w-48 bg-[#EAE1FF]/70 rounded-full" />
+                        <div className="hidden sm:block h-8 w-full bg-[#EAE1FF]/60 rounded-full mt-4" />
                       </div>
                     </div>
                   ))}
                 </div>
               ) : filteredCreatives.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div className="grid grid-cols-4 sm:grid-cols-2 xl:grid-cols-3 gap-2 sm:gap-6">
                   {filteredCreatives.map((creative) => (
                     <CreativeProfileCard key={creative.id} creative={creative} />
                   ))}

@@ -1645,7 +1645,47 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Mobile 4-Per-Line Verified Creatives Grid (< sm) */}
+              <div className="grid grid-cols-4 gap-2 sm:hidden">
+                {filteredCreativesRoster.map((cr) => {
+                  const initials = cr.name
+                    .split(" ")
+                    .map((w) => w[0] || "")
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase();
+                  return (
+                    <button
+                      key={cr.user_id}
+                      type="button"
+                      onClick={() => setSelectedCreativeProfile(cr)}
+                      className="p-2 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-1.5 active:scale-[0.98] transition-transform"
+                    >
+                      <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#7957F5] to-[#9B55FF] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {initials || "C"}
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                            cr.status === "active"
+                              ? "bg-emerald-500"
+                              : cr.status === "suspended"
+                              ? "bg-rose-500"
+                              : "bg-amber-400"
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                        {cr.name}
+                      </span>
+                      <span className="text-[8.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                        {cr.username ? `@${cr.username}` : cr.member_id || cr.status}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tablet / Desktop Creatives Roster Cards (>= sm) */}
+              <div className="hidden sm:grid sm:grid-cols-2 gap-5">
                 {filteredCreativesRoster.map((cr) => (
                   <div
                     key={cr.user_id}
@@ -1833,7 +1873,48 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Mobile 4-Per-Line Clients Roster Grid (< sm) */}
+              <div className="grid grid-cols-4 gap-2 sm:hidden">
+                {filteredClientsRoster.map((cl) => {
+                  const displayName = cl.organisation_name || cl.contact_name;
+                  const initials = displayName
+                    .split(" ")
+                    .map((w) => w[0] || "")
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase();
+                  return (
+                    <button
+                      key={cl.user_id}
+                      type="button"
+                      onClick={() => setSelectedClientProfile(cl)}
+                      className="p-2 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-1.5 active:scale-[0.98] transition-transform"
+                    >
+                      <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#171526] to-[#7957F5] text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {initials || "CL"}
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                            cl.status === "active"
+                              ? "bg-emerald-500"
+                              : cl.status === "suspended"
+                              ? "bg-rose-500"
+                              : "bg-amber-400"
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                        {displayName}
+                      </span>
+                      <span className="text-[8.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                        {cl.username ? `@${cl.username}` : cl.member_id || cl.status}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Tablet / Desktop Clients Roster Cards (>= sm) */}
+              <div className="hidden sm:grid sm:grid-cols-2 gap-5">
                 {filteredClientsRoster.map((cl) => (
                   <div
                     key={cl.user_id}
