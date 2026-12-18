@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.deps import DBSession, ActiveUser
 from app.core.enums import NotificationType
+from app.core.moderation import assert_no_contact_info
 from app.models import Conversation, ConversationParticipant, Message, Notification, User
 
 router = APIRouter()
@@ -90,6 +91,9 @@ async def create_conversation(payload: CreateConversationRequest, db: DBSession,
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Message cannot be empty.",
         )
+
+    assert_no_contact_info(clean_msg, current_user.role)
+    assert_no_contact_info(payload.subject, current_user.role)
 
     now = datetime.now(timezone.utc)
 
@@ -212,6 +216,8 @@ async def send_message(conversation_id: UUID, payload: SendMessageRequest, db: D
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Message cannot be empty.",
         )
+
+    assert_no_contact_info(clean_content, current_user.role)
 
     now = datetime.now(timezone.utc)
     my_part.last_read_at = now

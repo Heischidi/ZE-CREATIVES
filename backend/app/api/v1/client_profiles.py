@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from app.core.deps import DBSession, ClientUser
 from app.core.enums import NotificationType
 from app.core.identity import validate_username, is_username_available
+from app.core.moderation import assert_no_contact_info
 from app.models import (
     ClientProfile, CreativeProfile, Job, Conversation,
     ConversationParticipant, Message, Notification
@@ -149,9 +150,12 @@ async def invite_creative_to_job(
         if job_obj:
             job_title = job_obj.title
 
+    if payload.message:
+        assert_no_contact_info(payload.message, current_user.role)
+
     subject = f"Invitation from {org_name}: {job_title}"
     body = payload.message or (
-        f"Hi {creative_profile.user.first_name}, we reviewed your portfolio on Ze: Creatives and would love to invite you "
+        f"Hi {creative_profile.user.first_name}, we reviewed your portfolio on Zë Creatives and would love to invite you "
         f"to apply or discuss our '{job_title}' opportunity at {org_name}."
     )
 

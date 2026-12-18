@@ -24,6 +24,7 @@ import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import { useAuthStore } from "@/store/auth";
 import { publicApi, messagingApi } from "@/lib/api";
 import { getCurrencySymbol } from "@/lib/currency";
+import { detectContactInfoViolation } from "@/lib/contactFilter";
 
 interface ProjectItem {
   id: string;
@@ -196,6 +197,11 @@ export default function CreativeProfileDetailPage() {
   const pictureCount = creative.projects.filter((p: ProjectItem) => p.mediaType === "image").length;
   const videoCount = creative.projects.filter((p: ProjectItem) => p.mediaType === "video").length;
 
+  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+  const contactViolation = !isAdmin
+    ? detectContactInfoViolation(messageText)
+    : null;
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAuthenticated) {
@@ -204,6 +210,10 @@ export default function CreativeProfileDetailPage() {
     }
     if (user?.id && creative.user_id && user.id === creative.user_id) {
       setSendError("You cannot send a direct message to your own profile.");
+      return;
+    }
+    if (contactViolation) {
+      setSendError(contactViolation);
       return;
     }
     setIsSending(true);
@@ -640,7 +650,13 @@ export default function CreativeProfileDetailPage() {
                     />
                   </div>
 
-                  {sendError && (
+                  {contactViolation && (
+                    <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                      {contactViolation}
+                    </p>
+                  )}
+
+                  {sendError && sendError !== contactViolation && (
                     <p className="text-xs font-semibold text-rose-600">{sendError}</p>
                   )}
 
@@ -658,6 +674,7 @@ export default function CreativeProfileDetailPage() {
                     <Button
                       type="submit"
                       isLoading={isSending}
+                      disabled={Boolean(contactViolation)}
                       className="rounded-full px-6 bg-[#7957F5] hover:bg-[#6844E2]"
                     >
                       Send Inquiry
