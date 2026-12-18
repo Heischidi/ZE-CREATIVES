@@ -145,6 +145,7 @@ interface ApplicantItem {
   client_notes?: string | null;
   portfolio_project_ids?: string[];
   created_at?: string | null;
+  updated_at?: string | null;
   is_viewed: boolean;
   creative?: {
     profile_id: string;
@@ -239,9 +240,9 @@ const PIPELINE_STAGES = [
   { value: "submitted", label: "New / Submitted" },
   { value: "under_review", label: "Under Review" },
   { value: "shortlisted", label: "Shortlisted" },
-  { value: "interview_scheduled", label: "Interview Scheduled" },
+  { value: "interview", label: "Interview Scheduled" },
   { value: "offered", label: "Offer Extended" },
-  { value: "hired", label: "Hired" },
+  { value: "hired", label: "Accepted / Hired" },
   { value: "rejected", label: "Passed / Rejected" },
 ];
 
@@ -325,6 +326,12 @@ export default function ClientDashboardPage() {
   const [inspectingApplicant, setInspectingApplicant] = useState<ApplicantItem | null>(null);
   const [applicantNotesInput, setApplicantNotesInput] = useState("");
   const [updatingApplicantStatus, setUpdatingApplicantStatus] = useState(false);
+  const [updatingStageKey, setUpdatingStageKey] = useState<string | null>(null);
+  const [applicantModalFeedback, setApplicantModalFeedback] = useState<{
+    type: "success" | "warning";
+    title: string;
+    message: string;
+  } | null>(null);
 
   // ─── Talent Finder & Shortlist States ───────────────────────────────────────
   const [talentSearch, setTalentSearch] = useState("");
@@ -536,7 +543,7 @@ export default function ClientDashboardPage() {
   const shortlistedApplicantsCount = useMemo(
     () =>
       applicants.filter((a) =>
-        ["shortlisted", "interview_scheduled"].includes(a.status)
+        ["shortlisted", "interview", "interview_scheduled"].includes(a.status)
       ).length,
     [applicants]
   );
@@ -544,6 +551,21 @@ export default function ClientDashboardPage() {
     () => applicants.filter((a) => ["offered", "hired"].includes(a.status)).length,
     [applicants]
   );
+
+  // Per-stage counts scoped to the currently selected job filter
+  const stageCounts = useMemo(() => {
+    const scoped =
+      selectedJobFilter === "all"
+        ? applicants
+        : applicants.filter((a) => a.job_id === selectedJobFilter);
+    const counts: Record<string, number> = { all: scoped.length };
+    for (const a of scoped) {
+      const normalized =
+        a.status === "interview_scheduled" ? "interview" : a.status;
+      counts[normalized] = (counts[normalized] || 0) + 1;
+    }
+    return counts;
+  }, [applicants, selectedJobFilter]);
 
   // Filtered Jobs
   const filteredJobs = useMemo(() => {
@@ -564,7 +586,12 @@ export default function ClientDashboardPage() {
   const filteredApplicants = useMemo(() => {
     return applicants.filter((a) => {
       if (selectedJobFilter !== "all" && a.job_id !== selectedJobFilter) return false;
-      if (selectedStageFilter !== "all" && a.status !== selectedStageFilter)
+      const normalizedStatus =
+        a.status === "interview_scheduled" ? "interview" : a.status;
+      if (
+        selectedStageFilter !== "all" &&
+        normalizedStatus !== selectedStageFilter
+      )
         return false;
       if (applicantSearch.trim()) {
         const q = applicantSearch.toLowerCase();
@@ -763,35 +790,112 @@ export default function ClientDashboardPage() {
   const openApplicantModal = (app: ApplicantItem) => {
     setInspectingApplicant(app);
     setApplicantNotesInput(app.client_notes || "");
+    setApplicantModalFeedback(null);
+  };
+
+  const closeApplicantModal = () => {
+    setInspectingApplicant(null);
+    setApplicantModalFeedback(null);
   };
 
   const handleUpdateApplicantStage = async (
     applicationId: string,
-    newStage: string
+    newStage: string,
+    options?: {
+      notes?: string;
+      candidateName?: string;
+      jobTitle?: string;
+    }
   ) => {
+    const existingApp = applicants.find((a) => a.id === applicationId);
+    const candidateName =
+      options?.candidateName ||
+      existingApp?.creative?.full_name ||
+      inspectingApplicant?.creative?.full_name ||
+      "Candidate";
+    const jobTitle =
+      options?.jobTitle ||
+      existingApp?.job_title ||
+      inspectingApplicant?.job_title ||
+      "this role";
+    const notesToSend =
+      options?.notes !== undefined
+        ? options.notes.trim() || undefined
+        : inspectingApplicant?.id === applicationId
+        ? applicantNotesInput.trim() || undefined
+        : undefined;
+
     setUpdatingApplicantStatus(true);
+    setUpdatingStageKey(`${applicationId}:${newStage}`);
     try {
-      await jobApplicationsApi.updateStatus(applicationId, {
+      const res = await jobApplicationsApi.updateStatus(applicationId, {
         status: newStage,
-        notes: applicantNotesInput.trim() || undefined,
+        notes: notesToSend,
       });
-      setNotice({
-        type: "success",
-        text: `Candidate moved to ${newStage.replace(/_/g, " ").toUpperCase()}. Notification sent to Creative Studio.`,
-      });
+      const updatedAt: string =
+        res?.data?.updated_at || new Date().toISOString();
+      const updatedNotes =
+        notesToSend !== undefined
+          ? notesToSend
+          : existingApp?.client_notes ?? inspectingApplicant?.client_notes;
+
+      setApplicants((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? {
+                ...a,
+                status: newStage,
+                client_notes: updatedNotes,
+                updated_at: updatedAt,
+                is_viewed: true,
+              }
+            : a
+        )
+      );
       setInspectingApplicant((prev) =>
         prev && prev.id === applicationId
-          ? { ...prev, status: newStage, client_notes: applicantNotesInput }
+          ? {
+              ...prev,
+              status: newStage,
+              client_notes: updatedNotes,
+              updated_at: updatedAt,
+              is_viewed: true,
+            }
           : prev
       );
+
+      const copy = getStageFeedbackCopy(newStage, candidateName, jobTitle);
+      setNotice({
+        type: "success",
+        text: `${copy.title} ${copy.message}`,
+      });
+      if (inspectingApplicant?.id === applicationId) {
+        setApplicantModalFeedback({
+          type: "success",
+          title: copy.title,
+          message: copy.message,
+        });
+      }
       await fetchWorkspaceData(true);
-    } catch {
+    } catch (err: any) {
+      const detail =
+        err?.response?.data?.detail ||
+        "Could not update candidate stage. Please try again.";
+      const message = typeof detail === "string" ? detail : "Could not update candidate stage. Please try again.";
       setNotice({
         type: "warning",
-        text: "Could not update candidate stage.",
+        text: message,
       });
+      if (inspectingApplicant?.id === applicationId) {
+        setApplicantModalFeedback({
+          type: "warning",
+          title: "Update Failed",
+          message,
+        });
+      }
     } finally {
       setUpdatingApplicantStatus(false);
+      setUpdatingStageKey(null);
     }
   };
 
@@ -996,10 +1100,77 @@ export default function ClientDashboardPage() {
 
   const stageBadgeVariant = (status: string) => {
     if (["shortlisted", "offered", "hired"].includes(status)) return "success";
-    if (["interview_scheduled", "under_review"].includes(status))
+    if (["interview", "interview_scheduled", "under_review"].includes(status))
       return "secondary";
-    if (status === "rejected") return "warning";
+    if (status === "rejected") return "danger";
     return "subtle";
+  };
+
+  const formatStageLabel = (status: string) => {
+    switch (status) {
+      case "submitted":
+        return "New / Submitted";
+      case "under_review":
+        return "Under Review";
+      case "shortlisted":
+        return "Shortlisted";
+      case "interview":
+      case "interview_scheduled":
+        return "Interview Scheduled";
+      case "offered":
+        return "Offer Extended";
+      case "hired":
+        return "Accepted / Hired";
+      case "rejected":
+        return "Passed / Rejected";
+      default:
+        return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  };
+
+  const getStageFeedbackCopy = (
+    status: string,
+    candidateName: string,
+    jobTitle: string
+  ) => {
+    switch (status) {
+      case "hired":
+        return {
+          title: "Application Accepted!",
+          message: `${candidateName} has been accepted and marked as Hired for ${jobTitle}. They have been notified.`,
+        };
+      case "offered":
+        return {
+          title: "Offer Extended!",
+          message: `You extended an offer to ${candidateName} for ${jobTitle}. They have been notified.`,
+        };
+      case "shortlisted":
+        return {
+          title: "Candidate Shortlisted!",
+          message: `${candidateName} is now shortlisted for ${jobTitle}. They have been notified.`,
+        };
+      case "interview":
+      case "interview_scheduled":
+        return {
+          title: "Interview Stage Updated!",
+          message: `${candidateName} has been moved to Interview Scheduled for ${jobTitle}. They have been notified.`,
+        };
+      case "under_review":
+        return {
+          title: "Marked Under Review",
+          message: `${candidateName}'s application for ${jobTitle} is now marked Under Review.`,
+        };
+      case "rejected":
+        return {
+          title: "Application Declined",
+          message: `${candidateName} has been marked as Passed / Rejected for ${jobTitle} and notified.`,
+        };
+      default:
+        return {
+          title: "Status Updated",
+          message: `${candidateName} moved to ${formatStageLabel(status)}. Notification sent to Creative Studio.`,
+        };
+    }
   };
 
   return (
@@ -1171,7 +1342,7 @@ export default function ClientDashboardPage() {
                     {applicants.length}
                   </p>
                   <p className="text-[11px] text-[#77738D] mt-0.5">
-                    {shortlistedApplicantsCount} shortlisted / interview
+                    {hiredOrOfferedCount} accepted • {shortlistedApplicantsCount} shortlisted
                   </p>
                 </GlassCard>
 
@@ -1276,9 +1447,15 @@ export default function ClientDashboardPage() {
                     {applicants.length > 0 ? (
                       <div className="space-y-2.5">
                         {applicants.slice(0, 4).map((app) => (
-                          <div
+                          <button
                             key={app.id}
-                            className="p-3.5 rounded-2xl bg-white/75 border border-[#EAE1FF] flex items-center justify-between gap-3"
+                            type="button"
+                            onClick={() => openApplicantModal(app)}
+                            className={`w-full text-left p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
+                              app.status === "hired" || app.status === "offered"
+                                ? "bg-emerald-50/40 border-emerald-200 hover:border-emerald-400"
+                                : "bg-white/75 border-[#EAE1FF] hover:border-[#7952F5]"
+                            }`}
                           >
                             <div className="min-w-0">
                               <p className="text-xs font-bold text-[#171526] truncate">
@@ -1288,10 +1465,10 @@ export default function ClientDashboardPage() {
                                 Applied for {app.job_title}
                               </p>
                             </div>
-                            <Badge variant={stageBadgeVariant(app.status)} size="sm">
-                              {app.status.replace(/_/g, " ")}
+                            <Badge variant={stageBadgeVariant(app.status)} size="sm" className="shrink-0">
+                              {formatStageLabel(app.status)}
                             </Badge>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     ) : (
@@ -1776,19 +1953,22 @@ export default function ClientDashboardPage() {
 
                     {/* Stage Pills */}
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#EAE1FF]">
-                      {PIPELINE_STAGES.map((st) => (
-                        <button
-                          key={st.value}
-                          onClick={() => setSelectedStageFilter(st.value)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                            selectedStageFilter === st.value
-                              ? "bg-[#7952F5] text-white"
-                              : "bg-[#FCFAFF] text-[#77738D] hover:text-[#171526] border border-[#EAE1FF]"
-                          }`}
-                        >
-                          {st.label}
-                        </button>
-                      ))}
+                      {PIPELINE_STAGES.map((st) => {
+                        const count = stageCounts[st.value] || 0;
+                        return (
+                          <button
+                            key={st.value}
+                            onClick={() => setSelectedStageFilter(st.value)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                              selectedStageFilter === st.value
+                                ? "bg-[#7952F5] text-white"
+                                : "bg-[#FCFAFF] text-[#77738D] hover:text-[#171526] border border-[#EAE1FF]"
+                            }`}
+                          >
+                            {st.label} ({count})
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1819,11 +1999,53 @@ export default function ClientDashboardPage() {
                           .join("")
                           .slice(0, 2);
 
+                        const isHired = ap.status === "hired";
+                        const isOffered = ap.status === "offered";
+                        const isRejected = ap.status === "rejected";
+                        const isAcceptingCard =
+                          updatingStageKey === `${ap.id}:hired`;
+
                         return (
                           <div
                             key={ap.id}
-                            className="p-6 rounded-3xl glass-panel hover:border-[#7952F5]/40 transition-all"
+                            className={`p-6 rounded-3xl glass-panel transition-all ${
+                              isHired || isOffered
+                                ? "border-emerald-300/90 bg-emerald-50/25 hover:border-emerald-400"
+                                : isRejected
+                                ? "border-rose-200/80 opacity-90"
+                                : "hover:border-[#7952F5]/40"
+                            }`}
                           >
+                            {(isHired || isOffered) && (
+                              <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-900">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                  {isHired
+                                    ? "Application Accepted — Hired • Creative Notified"
+                                    : "Offer Extended • Creative Notified"}
+                                </span>
+                                {ap.updated_at && (
+                                  <span className="text-[11px] font-semibold text-emerald-700">
+                                    Updated{" "}
+                                    {new Date(ap.updated_at).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            {isRejected && (
+                              <div className="mb-4 px-3.5 py-2 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-2 text-xs font-bold text-rose-800">
+                                  <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                  Application Declined
+                                </span>
+                                {ap.updated_at && (
+                                  <span className="text-[11px] font-semibold text-rose-600">
+                                    Updated{" "}
+                                    {new Date(ap.updated_at).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                               <div className="flex items-start gap-4">
                                 <div className="w-14 h-14 rounded-2xl bg-[#EAE1FF] text-[#7952F5] flex items-center justify-center font-extrabold text-sm shrink-0">
@@ -1838,7 +2060,7 @@ export default function ClientDashboardPage() {
                                       variant={stageBadgeVariant(ap.status) as any}
                                       size="sm"
                                     >
-                                      {ap.status.replace(/_/g, " ").toUpperCase()}
+                                      {formatStageLabel(ap.status)}
                                     </Badge>
                                     {cr?.hourly_rate_min && (
                                       <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
@@ -1881,6 +2103,37 @@ export default function ClientDashboardPage() {
                               </div>
 
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {isHired ? (
+                                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-sm">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    Accepted
+                                  </span>
+                                ) : !isRejected ? (
+                                  <Button
+                                    size="sm"
+                                    disabled={updatingApplicantStatus}
+                                    onClick={() =>
+                                      handleUpdateApplicantStage(ap.id, "hired", {
+                                        candidateName: cr?.full_name,
+                                        jobTitle: ap.job_title,
+                                      })
+                                    }
+                                    className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  >
+                                    {isAcceptingCard ? (
+                                      <>
+                                        <RefreshCw className="w-3.5 h-3.5 mr-1 animate-spin" />
+                                        Accepting...
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Check className="w-3.5 h-3.5 mr-1" />
+                                        Accept
+                                      </>
+                                    )}
+                                  </Button>
+                                ) : null}
+
                                 <Button
                                   size="sm"
                                   onClick={() => openApplicantModal(ap)}
@@ -2764,7 +3017,7 @@ export default function ClientDashboardPage() {
             <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto space-y-6">
               <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-xl font-extrabold text-[#171526]">
                       {inspectingApplicant.creative?.full_name ||
                         "Candidate Review"}
@@ -2775,9 +3028,7 @@ export default function ClientDashboardPage() {
                       }
                       size="sm"
                     >
-                      {inspectingApplicant.status
-                        .replace(/_/g, " ")
-                        .toUpperCase()}
+                      {formatStageLabel(inspectingApplicant.status)}
                     </Badge>
                   </div>
                   <p className="text-xs text-[#7952F5] font-bold mt-1">
@@ -2789,12 +3040,68 @@ export default function ClientDashboardPage() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setInspectingApplicant(null)}
+                  onClick={closeApplicantModal}
                   className="text-xs font-bold text-[#77738D] hover:text-[#171526]"
                 >
                   ✕ Close
                 </button>
               </div>
+
+              {/* Current Decision Status Banner */}
+              {["hired", "offered", "shortlisted", "interview", "interview_scheduled", "rejected"].includes(
+                inspectingApplicant.status
+              ) && (
+                <div
+                  className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                    inspectingApplicant.status === "hired" ||
+                    inspectingApplicant.status === "offered"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                      : inspectingApplicant.status === "rejected"
+                      ? "bg-rose-50 border-rose-200 text-rose-900"
+                      : inspectingApplicant.status === "shortlisted"
+                      ? "bg-emerald-50/60 border-emerald-200 text-emerald-900"
+                      : "bg-[#F4F0FF] border-[#EAE1FF] text-[#171526]"
+                  }`}
+                >
+                  {inspectingApplicant.status === "rejected" ? (
+                    <UserX className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  ) : inspectingApplicant.status === "interview" ||
+                    inspectingApplicant.status === "interview_scheduled" ? (
+                    <Clock className="w-5 h-5 text-[#7952F5] shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold">
+                      {inspectingApplicant.status === "hired"
+                        ? "✓ Application Accepted — Hired"
+                        : inspectingApplicant.status === "offered"
+                        ? "✓ Offer Extended"
+                        : inspectingApplicant.status === "shortlisted"
+                        ? "★ Shortlisted Candidate"
+                        : inspectingApplicant.status === "rejected"
+                        ? "Application Passed / Rejected"
+                        : "Interview Scheduled"}
+                    </p>
+                    <p className="text-xs opacity-90 mt-0.5">
+                      {inspectingApplicant.status === "hired"
+                        ? `You accepted this candidate for ${inspectingApplicant.job_title}. They have been notified of your decision.`
+                        : inspectingApplicant.status === "offered"
+                        ? `You extended an offer to this candidate for ${inspectingApplicant.job_title}. They have been notified.`
+                        : inspectingApplicant.status === "shortlisted"
+                        ? `This candidate is shortlisted for ${inspectingApplicant.job_title} and has been notified.`
+                        : inspectingApplicant.status === "rejected"
+                        ? `This application has been marked as declined and the candidate has been notified.`
+                        : `This candidate is at the interview stage for ${inspectingApplicant.job_title}.`}
+                      {inspectingApplicant.updated_at
+                        ? ` Last updated ${new Date(
+                            inspectingApplicant.updated_at
+                          ).toLocaleString()}.`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Cover Letter */}
               <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF]">
@@ -2877,6 +3184,42 @@ export default function ClientDashboardPage() {
                 />
               </div>
 
+              {/* Inline Modal Action Confirmation */}
+              {applicantModalFeedback && (
+                <div
+                  className={`p-4 rounded-2xl border flex items-start justify-between gap-3 ${
+                    applicantModalFeedback.type === "warning"
+                      ? "bg-amber-50 border-amber-200 text-amber-900"
+                      : "bg-emerald-50 border-emerald-300 text-emerald-900"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        applicantModalFeedback.type === "warning"
+                          ? "text-amber-600"
+                          : "text-emerald-600"
+                      }`}
+                    />
+                    <div>
+                      <p className="text-xs font-extrabold">
+                        {applicantModalFeedback.title}
+                      </p>
+                      <p className="text-xs mt-0.5">
+                        {applicantModalFeedback.message}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setApplicantModalFeedback(null)}
+                    className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Pipeline Stage Transition Buttons */}
               <div className="pt-4 border-t border-[#EAE1FF] space-y-3">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
@@ -2887,33 +3230,62 @@ export default function ClientDashboardPage() {
                     { value: "under_review", label: "Mark Under Review" },
                     { value: "shortlisted", label: "★ Shortlist Candidate" },
                     {
-                      value: "interview_scheduled",
+                      value: "interview",
                       label: "Schedule Interview",
                     },
                     { value: "offered", label: "Extend Offer" },
-                    { value: "hired", label: "✓ Confirm Hired" },
+                    {
+                      value: "hired",
+                      label:
+                        inspectingApplicant.status === "hired"
+                          ? "✓ Accepted / Hired"
+                          : "✓ Accept & Hire",
+                    },
                     { value: "rejected", label: "Pass / Reject" },
-                  ].map((act) => (
-                    <button
-                      key={act.value}
-                      disabled={updatingApplicantStatus}
-                      onClick={() =>
-                        handleUpdateApplicantStage(
-                          inspectingApplicant.id,
-                          act.value
-                        )
-                      }
-                      className={`px-3.5 py-2 rounded-full text-xs font-bold transition-all border ${
-                        inspectingApplicant.status === act.value
-                          ? "bg-[#7952F5] text-white border-[#7952F5]"
-                          : act.value === "rejected"
-                          ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
-                          : "bg-[#FCFAFF] text-[#171526] border-[#EAE1FF] hover:border-[#7952F5]"
-                      }`}
-                    >
-                      {act.label}
-                    </button>
-                  ))}
+                  ].map((act) => {
+                    const isActive =
+                      inspectingApplicant.status === act.value ||
+                      (act.value === "interview" &&
+                        inspectingApplicant.status === "interview_scheduled");
+                    const isThisUpdating =
+                      updatingStageKey ===
+                      `${inspectingApplicant.id}:${act.value}`;
+
+                    return (
+                      <button
+                        key={act.value}
+                        disabled={updatingApplicantStatus}
+                        onClick={() =>
+                          handleUpdateApplicantStage(
+                            inspectingApplicant.id,
+                            act.value,
+                            {
+                              notes: applicantNotesInput,
+                              candidateName:
+                                inspectingApplicant.creative?.full_name,
+                              jobTitle: inspectingApplicant.job_title,
+                            }
+                          )
+                        }
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold transition-all border disabled:opacity-60 ${
+                          isActive && act.value === "hired"
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                            : isActive
+                            ? "bg-[#7952F5] text-white border-[#7952F5]"
+                            : act.value === "hired"
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                            : act.value === "rejected"
+                            ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                            : "bg-[#FCFAFF] text-[#171526] border-[#EAE1FF] hover:border-[#7952F5]"
+                        }`}
+                      >
+                        {isThisUpdating && (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        )}
+                        {isThisUpdating ? "Updating..." : act.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -3044,6 +3416,42 @@ export default function ClientDashboardPage() {
             </div>
           </div>
         )}
+
+        {/* Floating Toast Notification visible above modals */}
+        {notice &&
+          (Boolean(inspectingApplicant) ||
+            isJobModalOpen ||
+            Boolean(invitingCreative)) && (
+            <div
+              className={`fixed bottom-5 right-5 z-[60] max-w-md w-[calc(100%-2.5rem)] p-4 rounded-2xl border shadow-2xl flex items-start justify-between gap-3 text-xs font-semibold backdrop-blur-md ${
+                notice.type === "warning"
+                  ? "bg-amber-50/95 border-amber-300 text-amber-900"
+                  : notice.type === "info"
+                  ? "bg-[#EAE1FF]/95 border-[#7952F5]/40 text-[#171526]"
+                  : "bg-emerald-50/95 border-emerald-300 text-emerald-900"
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    notice.type === "warning"
+                      ? "text-amber-600"
+                      : notice.type === "info"
+                      ? "text-[#7952F5]"
+                      : "text-emerald-600"
+                  }`}
+                />
+                <span>{notice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotice(null)}
+                className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
     </DashboardShell>
   );
 }

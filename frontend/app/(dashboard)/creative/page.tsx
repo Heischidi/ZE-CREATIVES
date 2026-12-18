@@ -581,9 +581,13 @@ export default function CreativeDashboardPage() {
   const shortlistedOrInterviewCount = useMemo(
     () =>
       myApplications.filter((a) =>
-        ["shortlisted", "interview_scheduled", "offered", "hired"].includes(
-          a.status
-        )
+        [
+          "shortlisted",
+          "interview",
+          "interview_scheduled",
+          "offered",
+          "hired",
+        ].includes(a.status)
       ).length,
     [myApplications]
   );
@@ -620,7 +624,11 @@ export default function CreativeDashboardPage() {
 
   const filteredMyApplications = useMemo(() => {
     if (appStageFilter === "all") return myApplications;
-    return myApplications.filter((a) => a.status === appStageFilter);
+    return myApplications.filter((a) => {
+      const normalized =
+        a.status === "interview_scheduled" ? "interview" : a.status;
+      return normalized === appStageFilter;
+    });
   }, [myApplications, appStageFilter]);
 
   // ─── Handlers: Availability & Portfolio CRUD ────────────────────────────────
@@ -1045,10 +1053,32 @@ export default function CreativeDashboardPage() {
 
   const stageBadgeVariant = (status: string) => {
     if (["shortlisted", "offered", "hired"].includes(status)) return "success";
-    if (["interview_scheduled", "under_review"].includes(status))
+    if (["interview", "interview_scheduled", "under_review"].includes(status))
       return "secondary";
-    if (status === "rejected") return "warning";
+    if (status === "rejected") return "danger";
     return "subtle";
+  };
+
+  const formatStageLabel = (status: string) => {
+    switch (status) {
+      case "submitted":
+        return "SUBMITTED";
+      case "under_review":
+        return "UNDER REVIEW";
+      case "shortlisted":
+        return "SHORTLISTED";
+      case "interview":
+      case "interview_scheduled":
+        return "INTERVIEW SCHEDULED";
+      case "offered":
+        return "OFFER EXTENDED";
+      case "hired":
+        return "ACCEPTED / HIRED";
+      case "rejected":
+        return "PASSED";
+      default:
+        return status.replace(/_/g, " ").toUpperCase();
+    }
   };
 
   return (
@@ -1366,7 +1396,7 @@ export default function CreativeDashboardPage() {
                               </p>
                             </div>
                             <Badge variant={stageBadgeVariant(app.status)} size="sm">
-                              {app.status.replace(/_/g, " ")}
+                              {formatStageLabel(app.status)}
                             </Badge>
                           </div>
                         ))}
@@ -1866,9 +1896,9 @@ export default function CreativeDashboardPage() {
                       { id: "submitted", label: "Submitted" },
                       { id: "under_review", label: "Under Review" },
                       { id: "shortlisted", label: "Shortlisted" },
-                      { id: "interview_scheduled", label: "Interview Scheduled" },
+                      { id: "interview", label: "Interview Scheduled" },
                       { id: "offered", label: "Offered" },
-                      { id: "hired", label: "Hired" },
+                      { id: "hired", label: "Accepted / Hired" },
                       { id: "rejected", label: "Passed" },
                     ].map((st) => (
                       <button
@@ -1919,7 +1949,7 @@ export default function CreativeDashboardPage() {
                                   variant={stageBadgeVariant(a.status) as any}
                                   size="sm"
                                 >
-                                  {a.status.replace(/_/g, " ").toUpperCase()}
+                                  {formatStageLabel(a.status)}
                                 </Badge>
                                 <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
                                   {formatSalary(

@@ -148,6 +148,7 @@ def _serialize_client_applicant(a: JobApplication) -> dict:
         "client_notes": a.client_notes,
         "portfolio_project_ids": a.portfolio_project_ids or [],
         "created_at": a.created_at.isoformat() if a.created_at else None,
+        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
         "is_viewed": a.is_viewed,
         "creative": {
             "profile_id": str(cp.id),
@@ -274,9 +275,11 @@ async def update_application_status(
         raise HTTPException(status_code=404, detail="Application not found or unauthorized.")
 
     prev = app_obj.status
+    now = datetime.now(timezone.utc)
     app_obj.status = payload.status
     app_obj.is_viewed = True
-    app_obj.viewed_at = datetime.now(timezone.utc)
+    app_obj.viewed_at = now
+    app_obj.updated_at = now
     if payload.notes is not None:
         app_obj.client_notes = payload.notes
 
@@ -317,4 +320,8 @@ async def update_application_status(
         ))
 
     await db.flush()
-    return {"message": "Application status updated.", "new_status": payload.status.value}
+    return {
+        "message": "Application status updated.",
+        "new_status": payload.status.value,
+        "updated_at": app_obj.updated_at.isoformat() if app_obj.updated_at else now.isoformat(),
+    }
