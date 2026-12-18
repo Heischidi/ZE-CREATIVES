@@ -35,6 +35,40 @@ async def lifespan(app: FastAPI):
                 await conn.execute(text(ddl))
         except Exception as col_exc:
             logger.info(f"Column migration skipped/already applied: {col_exc}")
+
+    try:
+        from sqlalchemy import select
+        from app.db.session import AsyncSessionLocal
+        from app.models import PlatformSetting
+
+        async with AsyncSessionLocal() as session:
+            existing_flag = await session.scalar(
+                select(PlatformSetting).where(
+                    PlatformSetting.key == "currency_migrated_to_ngn"
+                )
+            )
+            if not existing_flag:
+                await session.execute(
+                    text("UPDATE jobs SET currency = 'NGN' WHERE currency = 'USD' OR currency IS NULL")
+                )
+                await session.execute(
+                    text("UPDATE creative_profiles SET currency = 'NGN' WHERE currency = 'USD' OR currency IS NULL")
+                )
+                await session.execute(
+                    text("UPDATE subscription_plans SET currency = 'NGN' WHERE currency = 'USD' OR currency IS NULL")
+                )
+                session.add(
+                    PlatformSetting(
+                        key="currency_migrated_to_ngn",
+                        value="true",
+                        description="One-time migration of pre-existing USD default records to NGN.",
+                    )
+                )
+                await session.commit()
+                logger.info("Migrated existing USD job/profile currencies to NGN.")
+    except Exception as cur_exc:
+        logger.warning(f"Currency migration to NGN skipped/failed: {cur_exc}")
+
     yield
     logger.info("Shutting down...")
 
