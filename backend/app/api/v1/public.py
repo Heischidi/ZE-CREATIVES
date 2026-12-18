@@ -2,6 +2,7 @@
 Public endpoints — no authentication required.
 Jobs, creative profiles, categories browsing.
 """
+import time
 from typing import Optional
 from uuid import UUID
 import qrcode
@@ -21,6 +22,24 @@ from app.models import (
 )
 
 router = APIRouter()
+
+# Lightweight in-memory TTL cache for high-traffic public reads
+_PUBLIC_CACHE: dict[str, tuple[float, object]] = {}
+
+
+def _cache_get(key: str):
+    entry = _PUBLIC_CACHE.get(key)
+    if not entry:
+        return None
+    expires_at, value = entry
+    if time.monotonic() > expires_at:
+        _PUBLIC_CACHE.pop(key, None)
+        return None
+    return value
+
+
+def _cache_set(key: str, value: object, ttl_seconds: int) -> None:
+    _PUBLIC_CACHE[key] = (time.monotonic() + ttl_seconds, value)
 
 
 def _public_site_url() -> str:
@@ -182,9 +201,92 @@ async def check_username(username: str = Query(..., min_length=1), db: DBSession
     }
 
 
+@router.get("/home")
+async def get_public_home(db: DBSession, response: Response):
+    """Batched homepage payload (jobs + creatives + live counts) in a single round-trip."""
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
+    cached = _cache_get("public_home")
+    if cached is not None:
+        return cached
+
+    # Active jobs count + top 5 featured/recent jobs
+    jobs_total = (
+        await db.scalar(
+            select(func.count(Job.id)).where(
+                Job.status == JobStatus.ACTIVE, Job.deleted_at.is_(None)
+            )
+        )
+        or 0
+    )
+    jobs_res = await db.execute(
+        select(Job)
+        .where(Job.status == JobStatus.ACTIVE, Job.deleted_at.is_(None))
+        .options(joinedload(Job.client), joinedload(Job.category))
+        .order_by(Job.is_featured.desc(), Job.published_at.desc())
+        .limit(5)
+    )
+    jobs = jobs_res.unique().scalars().all()
+
+    # Public active creatives count + top 6 creatives (skip unused work_experiences)
+    creatives_total = (
+        await db.scalar(
+            select(func.count(CreativeProfile.id))
+            .join(User, User.id == CreativeProfile.user_id)
+            .where(
+                User.status == AccountStatus.ACTIVE,
+                User.role == UserRole.CREATIVE,
+                User.deleted_at.is_(None),
+                CreativeProfile.is_public == True,
+            )
+        )
+        or 0
+    )
+    creatives_res = await db.execute(
+        select(CreativeProfile)
+        .join(User, User.id == CreativeProfile.user_id)
+        .where(
+            User.status == AccountStatus.ACTIVE,
+            User.role == UserRole.CREATIVE,
+            User.deleted_at.is_(None),
+            CreativeProfile.is_public == True,
+        )
+        .options(
+            joinedload(CreativeProfile.user),
+            selectinload(CreativeProfile.categories).selectinload(CreativeProfileCategory.category),
+            selectinload(CreativeProfile.skills).selectinload(CreativeProfileSkill.skill),
+            selectinload(CreativeProfile.portfolio_projects),
+        )
+        .order_by(CreativeProfile.profile_views.desc())
+        .limit(6)
+    )
+    profiles = creatives_res.unique().scalars().all()
+
+    # Active categories count
+    categories_count = (
+        await db.scalar(
+            select(func.count(CreativeCategory.id)).where(CreativeCategory.is_active == True)
+        )
+        or 0
+    )
+
+    payload = {
+        "jobs": [_format_job(j) for j in jobs],
+        "jobs_total": int(jobs_total),
+        "creatives": [
+            _format_creative(p, detailed=True, include_work_experiences=False)
+            for p in profiles
+        ],
+        "creatives_total": int(creatives_total),
+        "categories_count": int(categories_count),
+    }
+    _cache_set("public_home", payload, ttl_seconds=30)
+    return payload
+
+
 @router.get("/jobs")
 async def list_public_jobs(
     db: DBSession,
+    response: Response,
     search: Optional[str] = None,
     category_id: Optional[str] = None,
     work_arrangement: Optional[str] = None,
@@ -194,6 +296,7 @@ async def list_public_jobs(
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
 ):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
     from sqlalchemy.orm import selectinload, joinedload
     query = (
         select(Job)
@@ -258,12 +361,14 @@ async def get_public_job(job_id: str, db: DBSession):
 @router.get("/creatives")
 async def list_public_creatives(
     db: DBSession,
+    response: Response,
     category_id: Optional[str] = None,
     availability: Optional[str] = None,
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
 ):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
     from sqlalchemy.orm import selectinload, joinedload
     # Only show profiles of ACTIVE users
     query = (
@@ -313,12 +418,14 @@ async def list_public_creatives(
 @router.get("/projects")
 async def list_public_projects(
     db: DBSession,
+    response: Response,
     search: Optional[str] = None,
     category: Optional[str] = None,
     page: int = Query(1, ge=1),
     per_page: int = Query(24, ge=1, le=100),
 ):
     """Public stream of verified creatives' published portfolio projects."""
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
     query = (
         select(PortfolioProject)
         .join(CreativeProfile, CreativeProfile.id == PortfolioProject.profile_id)
@@ -474,7 +581,12 @@ async def get_public_creative(profile_id: str, db: DBSession):
 
 
 @router.get("/announcements")
-async def list_public_announcements(db: DBSession, role: Optional[str] = None):
+async def list_public_announcements(
+    db: DBSession,
+    response: Response,
+    role: Optional[str] = None,
+):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
     result = await db.execute(
         select(Announcement)
         .where(Announcement.is_active == True)
@@ -497,12 +609,16 @@ async def list_public_announcements(db: DBSession, role: Optional[str] = None):
 
 
 @router.get("/categories")
-async def list_categories(db: DBSession):
+async def list_categories(db: DBSession, response: Response):
+    response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
+    cached = _cache_get("public_categories")
+    if cached is not None:
+        return cached
     result = await db.execute(
         select(CreativeCategory).where(CreativeCategory.is_active == True).order_by(CreativeCategory.sort_order)
     )
     cats = result.scalars().all()
-    return [
+    payload = [
         {
             "id": str(c.id),
             "name": c.name,
@@ -513,10 +629,13 @@ async def list_categories(db: DBSession):
         }
         for c in cats
     ]
+    _cache_set("public_categories", payload, ttl_seconds=300)
+    return payload
 
 
 @router.get("/subscription-plans")
-async def list_public_plans(db: DBSession):
+async def list_public_plans(db: DBSession, response: Response):
+    response.headers["Cache-Control"] = "public, max-age=30, stale-while-revalidate=120"
     result = await db.execute(
         select(SubscriptionPlan)
         .where(SubscriptionPlan.is_active == True)
@@ -581,7 +700,11 @@ def _format_job(job: Job, detailed: bool = False) -> dict:
     return data
 
 
-def _format_creative(profile: "CreativeProfile", detailed: bool = False) -> dict:
+def _format_creative(
+    profile: "CreativeProfile",
+    detailed: bool = False,
+    include_work_experiences: bool = True,
+) -> dict:
     user = profile.user
     member_ref = user.member_id or str(profile.id)
     data = {
@@ -635,16 +758,20 @@ def _format_creative(profile: "CreativeProfile", detailed: bool = False) -> dict
                 }
                 for p in (profile.portfolio_projects or []) if p.is_public
             ],
-            "work_experiences": [
-                {
-                    "title": w.title,
-                    "company": w.company,
-                    "start_date": w.start_date.isoformat() if w.start_date else None,
-                    "end_date": w.end_date.isoformat() if w.end_date else None,
-                    "is_current": w.is_current,
-                }
-                for w in (profile.work_experiences or [])
-            ],
+            "work_experiences": (
+                [
+                    {
+                        "title": w.title,
+                        "company": w.company,
+                        "start_date": w.start_date.isoformat() if w.start_date else None,
+                        "end_date": w.end_date.isoformat() if w.end_date else None,
+                        "is_current": w.is_current,
+                    }
+                    for w in (profile.work_experiences or [])
+                ]
+                if include_work_experiences
+                else []
+            ),
             "website_url": profile.website_url,
             "linkedin_url": profile.linkedin_url,
             "behance_url": profile.behance_url,

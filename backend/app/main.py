@@ -2,8 +2,9 @@
 Ze: Creatives — FastAPI Application Entry Point
 """
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 import logging
 
@@ -93,13 +94,45 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# GZip compression for faster JSON payloads (70-85% smaller over the wire)
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
 # Routes
 app.include_router(api_router, prefix="/api/v1")
 
 
-@app.get("/health")
-async def health_check():
+@app.api_route("/health", methods=["GET", "HEAD"])
+async def health_check(request: Request):
+    """Lightweight keep-alive health check (does NOT touch Neon DB to conserve compute hours)."""
+    if request.method == "HEAD":
+        return Response(status_code=status.HTTP_200_OK)
     return {"status": "healthy", "app": settings.APP_NAME, "version": settings.APP_VERSION}
+
+
+@app.api_route("/ping", methods=["GET", "HEAD"])
+async def ping(request: Request):
+    """Alias keep-alive endpoint for uptime monitors."""
+    if request.method == "HEAD":
+        return Response(status_code=status.HTTP_200_OK)
+    return {"ok": True}
+
+
+@app.get("/health/warm")
+async def health_warm():
+    """Optional on-demand endpoint to warm up both the API server and Neon Postgres."""
+    from sqlalchemy import text
+    from app.db.session import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as session:
+            await session.execute(text("SELECT 1"))
+        return {"status": "healthy", "database": "warm"}
+    except Exception as exc:
+        logger.warning(f"DB warm check failed: {exc}")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "degraded", "database": "unavailable"},
+        )
 
 
 @app.exception_handler(Exception)

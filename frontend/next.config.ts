@@ -2,8 +2,13 @@ import type { NextConfig } from "next";
 import path from "path";
 
 const nextConfig: NextConfig = {
+  compress: true,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: {
     agentUpgrade: "security",
+    optimizePackageImports: ["lucide-react", "framer-motion", "date-fns"],
   },
   outputFileTracingRoot: path.resolve(process.cwd()),
   webpack: (config) => {

@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { type AxiosResponse } from "axios";
 
 const DEFAULT_API_URL =
   process.env.NODE_ENV === "production"
@@ -119,7 +119,15 @@ export const authApi = {
 };
 
 // ─── Public ───────────────────────────────────────────────────────────────────
+// 5-minute in-memory cache for /public/categories so pages & modals share one fetch
+let _categoriesCache: {
+  expiresAt: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  promise: Promise<AxiosResponse<any>>;
+} | null = null;
+
 export const publicApi = {
+  getHome: () => api.get("/public/home"),
   getJobs: (params?: Record<string, unknown>) =>
     api.get("/public/jobs", { params }),
   getJob: (id: string) => api.get(`/public/jobs/${id}`),
@@ -128,7 +136,19 @@ export const publicApi = {
   getCreative: (id: string) => api.get(`/public/creatives/${id}`),
   getProjects: (params?: Record<string, unknown>) =>
     api.get("/public/projects", { params }),
-  getCategories: () => api.get("/public/categories"),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  getCategories: (): Promise<AxiosResponse<any>> => {
+    const now = Date.now();
+    if (_categoriesCache && _categoriesCache.expiresAt > now) {
+      return _categoriesCache.promise;
+    }
+    const promise = api.get("/public/categories").catch((err) => {
+      _categoriesCache = null;
+      throw err;
+    });
+    _categoriesCache = { expiresAt: now + 5 * 60 * 1000, promise };
+    return promise;
+  },
   getSubscriptionPlans: () => api.get("/public/subscription-plans"),
   getAnnouncements: (role?: string) =>
     api.get("/public/announcements", { params: role ? { role } : undefined }),

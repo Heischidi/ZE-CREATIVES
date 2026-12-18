@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -85,57 +86,151 @@ export default function HomePage() {
   const [isLoadingData, setIsLoadingData] = useState(true);
 
   useEffect(() => {
-    async function loadLiveMarketplace() {
-      setIsLoadingData(true);
-      try {
-        const [jobsRes, creativesRes, catsRes] = await Promise.allSettled([
-          publicApi.getJobs({ per_page: 5 }),
-          publicApi.getCreatives({ per_page: 6 }),
-          publicApi.getCategories(),
-        ]);
+    const CACHE_KEY = "ze_home_cache_v1";
+    const CACHE_TTL_MS = 5 * 60 * 1000;
+    let cancelled = false;
+    let hydratedFromCache = false;
 
+    // Hydrate immediately from recent sessionStorage cache to eliminate skeleton flash
+    try {
+      const raw = sessionStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          typeof parsed.ts === "number" &&
+          Date.now() - parsed.ts < CACHE_TTL_MS &&
+          parsed.data
+        ) {
+          setFeaturedJobs(
+            Array.isArray(parsed.data.jobs) ? parsed.data.jobs : []
+          );
+          setFeaturedCreatives(
+            Array.isArray(parsed.data.creatives) ? parsed.data.creatives : []
+          );
+          setLiveStats({
+            jobsTotal:
+              typeof parsed.data.jobsTotal === "number"
+                ? parsed.data.jobsTotal
+                : null,
+            creativesCount:
+              typeof parsed.data.creativesCount === "number"
+                ? parsed.data.creativesCount
+                : null,
+            categoriesCount:
+              typeof parsed.data.categoriesCount === "number"
+                ? parsed.data.categoriesCount
+                : null,
+          });
+          setIsLoadingData(false);
+          hydratedFromCache = true;
+        }
+      }
+    } catch {
+      // Ignore storage access or parse errors
+    }
+
+    async function loadLiveMarketplace() {
+      if (!hydratedFromCache) setIsLoadingData(true);
+      try {
+        let nextJobs: OpportunityRowJob[] = [];
+        let nextCreatives: CreativeCardData[] = [];
         let jobsTotal: number | null = null;
         let creativesCount: number | null = null;
         let categoriesCount: number | null = null;
 
-        if (jobsRes.status === "fulfilled") {
-          const items = Array.isArray(jobsRes.value.data?.items)
-            ? jobsRes.value.data.items
+        try {
+          const homeRes = await publicApi.getHome();
+          const data = homeRes.data;
+          nextJobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, 5) : [];
+          const rawCreatives = Array.isArray(data?.creatives)
+            ? data.creatives.slice(0, 6)
             : [];
-          setFeaturedJobs(items.slice(0, 5));
-          if (typeof jobsRes.value.data?.total === "number") {
-            jobsTotal = jobsRes.value.data.total;
-          } else {
-            jobsTotal = items.length;
+          nextCreatives = rawCreatives.map(mapApiCreativeToCard);
+          jobsTotal =
+            typeof data?.jobs_total === "number"
+              ? data.jobs_total
+              : nextJobs.length;
+          creativesCount =
+            typeof data?.creatives_total === "number"
+              ? data.creatives_total
+              : nextCreatives.length;
+          categoriesCount =
+            typeof data?.categories_count === "number"
+              ? data.categories_count
+              : null;
+        } catch {
+          // Graceful fallback during rollout if /public/home isn't deployed yet
+          const [jobsRes, creativesRes, catsRes] = await Promise.allSettled([
+            publicApi.getJobs({ per_page: 5 }),
+            publicApi.getCreatives({ per_page: 6 }),
+            publicApi.getCategories(),
+          ]);
+
+          if (jobsRes.status === "fulfilled") {
+            const items = Array.isArray(jobsRes.value.data?.items)
+              ? jobsRes.value.data.items
+              : [];
+            nextJobs = items.slice(0, 5);
+            jobsTotal =
+              typeof jobsRes.value.data?.total === "number"
+                ? jobsRes.value.data.total
+                : items.length;
+          }
+
+          if (creativesRes.status === "fulfilled") {
+            const items = Array.isArray(creativesRes.value.data?.items)
+              ? creativesRes.value.data.items
+              : [];
+            nextCreatives = items.slice(0, 6).map(mapApiCreativeToCard);
+            creativesCount = items.length;
+          }
+
+          if (catsRes.status === "fulfilled") {
+            const cats = Array.isArray(catsRes.value.data)
+              ? catsRes.value.data
+              : [];
+            categoriesCount = cats.length;
           }
         }
 
-        if (creativesRes.status === "fulfilled") {
-          const items = Array.isArray(creativesRes.value.data?.items)
-            ? creativesRes.value.data.items
-            : [];
-          setFeaturedCreatives(items.slice(0, 6).map(mapApiCreativeToCard));
-          creativesCount = items.length;
-        }
-
-        if (catsRes.status === "fulfilled") {
-          const cats = Array.isArray(catsRes.value.data) ? catsRes.value.data : [];
-          categoriesCount = cats.length;
-        }
-
+        if (cancelled) return;
+        setFeaturedJobs(nextJobs);
+        setFeaturedCreatives(nextCreatives);
         setLiveStats({
           jobsTotal,
           creativesCount,
           categoriesCount,
         });
+
+        try {
+          sessionStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify({
+              ts: Date.now(),
+              data: {
+                jobs: nextJobs,
+                creatives: nextCreatives,
+                jobsTotal,
+                creativesCount,
+                categoriesCount,
+              },
+            })
+          );
+        } catch {
+          // Ignore quota errors
+        }
       } catch {
         // Keep clean empty states when offline or empty
       } finally {
-        setIsLoadingData(false);
+        if (!cancelled) setIsLoadingData(false);
       }
     }
 
     loadLiveMarketplace();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleHeroSearch = (e: React.FormEvent) => {
@@ -250,10 +345,13 @@ export default function HomePage() {
               <div className="relative w-full max-w-[490px]">
                 <div className="glass-panel p-3 sm:p-4 rounded-[2rem] shadow-[0_24px_64px_rgba(100,75,160,0.16)]">
                   <div className="relative aspect-[4/4.2] w-full rounded-[1.5rem] overflow-hidden bg-gradient-to-br from-[#F4F0FF] to-[#EAE1FF]">
-                    <img
+                    <Image
                       src="/images/hero-sculpture.jpg"
                       alt="Sculptural 3D floral art in lavender and violet"
-                      className="w-full h-full object-cover scale-[1.03] hover:scale-105 transition-transform duration-700"
+                      fill
+                      priority
+                      sizes="(max-width: 1024px) 100vw, 490px"
+                      className="object-cover scale-[1.03] hover:scale-105 transition-transform duration-700"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#171526]/20 via-transparent to-transparent" />
                   </div>
@@ -347,10 +445,13 @@ export default function HomePage() {
               className="relative overflow-hidden p-8 sm:p-10 min-h-[340px] flex flex-col justify-between"
             >
               <div className="absolute inset-0 z-0">
-                <img
+                <Image
                   src="/images/job_ribbons.jpg"
                   alt="Creative visual showcase"
-                  className="w-full h-full object-cover opacity-20"
+                  fill
+                  loading="lazy"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover opacity-20"
                 />
                 <div className="absolute inset-0 bg-gradient-to-br from-[#F4F0FF]/95 via-white/85 to-[#EAE1FF]/80" />
               </div>
@@ -390,10 +491,13 @@ export default function HomePage() {
               className="relative overflow-hidden p-8 sm:p-10 min-h-[340px] flex flex-col justify-between"
             >
               <div className="absolute inset-0 z-0">
-                <img
+                <Image
                   src="/images/job_camera.jpg"
                   alt="Creative studio production"
-                  className="w-full h-full object-cover opacity-20"
+                  fill
+                  loading="lazy"
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                  className="object-cover opacity-20"
                 />
                 <div className="absolute inset-0 bg-gradient-to-br from-white/92 via-[#F4F0FF]/88 to-[#EAE1FF]/85" />
               </div>
