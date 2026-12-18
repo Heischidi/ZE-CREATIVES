@@ -64,9 +64,20 @@ export default function JobDetailPage() {
 
         const skillsList =
           Array.isArray(d.skills) && d.skills.length > 0
-            ? d.skills.map((s: any) => (typeof s === "string" ? s : s.name))
+            ? d.skills
+                .map((s: any) =>
+                  typeof s === "string" ? s : s?.name || s?.custom || ""
+                )
+                .filter(Boolean)
             : Array.isArray(d.preferred_skills) && d.preferred_skills.length > 0
             ? d.preferred_skills
+                .map((s: any) => String(s || "").trim())
+                .filter(Boolean)
+            : typeof d.preferred_skills === "string" && d.preferred_skills.trim()
+            ? d.preferred_skills
+                .split(/[,;\n]+/)
+                .map((s: string) => s.trim())
+                .filter(Boolean)
             : [];
 
         const salaryLabel =
@@ -77,13 +88,13 @@ export default function JobDetailPage() {
         setJob({
           id: d.id,
           title: d.title,
-          company: d.client_name || "Verified Client",
+          company: d.company_name || d.client_name || "Verified Client",
           location: d.location || "Remote",
           arrangement: String(d.work_arrangement || "remote").replace("_", " "),
           type: String(d.employment_type || "contract").replace("_", " "),
           experience: String(d.experience_level || "senior"),
           salary: salaryLabel,
-          category: d.category_name || "Creative",
+          category: d.category?.name || d.category_name || "Creative",
           postedDate: d.created_at ? new Date(d.created_at).toLocaleDateString() : "Recently",
           deadline: d.application_deadline
             ? new Date(d.application_deadline).toLocaleDateString()

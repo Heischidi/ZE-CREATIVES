@@ -24,7 +24,7 @@ export interface OpportunityRowJob {
   currency?: string | null;
   is_salary_disclosed?: boolean;
   is_featured?: boolean;
-  preferred_skills?: string[] | null;
+  preferred_skills?: string[] | string | null;
   skills?: Array<string | { name?: string | null; custom?: string | null }>;
 }
 
@@ -61,12 +61,21 @@ export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {
     .join("")
     .toUpperCase();
 
-  const skillLabels = (
-    job.skills && job.skills.length > 0
+  const preferredSkillsList: string[] = Array.isArray(job.preferred_skills)
+    ? job.preferred_skills.map((s) => String(s || "").trim()).filter(Boolean)
+    : typeof job.preferred_skills === "string"
+    ? job.preferred_skills
+        .split(/[,;\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  const skillLabels: string[] = (
+    Array.isArray(job.skills) && job.skills.length > 0
       ? job.skills
-          .map((s) => (typeof s === "string" ? s : s.name || s.custom || ""))
+          .map((s) => (typeof s === "string" ? s : s?.name || s?.custom || ""))
           .filter(Boolean)
-      : job.preferred_skills || []
+      : preferredSkillsList
   ).slice(0, 4);
 
   const locationText =
