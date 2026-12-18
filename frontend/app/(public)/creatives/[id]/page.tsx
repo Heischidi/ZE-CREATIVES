@@ -40,7 +40,7 @@ interface ProjectItem {
 export default function CreativeProfileDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
 
   const [creative, setCreative] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -50,6 +50,7 @@ export default function CreativeProfileDetailPage() {
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const [messageText, setMessageText] = useState("");
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [sendError, setSendError] = useState("");
   const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
@@ -201,7 +202,12 @@ export default function CreativeProfileDetailPage() {
       router.push("/sign-in");
       return;
     }
+    if (user?.id && creative.user_id && user.id === creative.user_id) {
+      setSendError("You cannot send a direct message to your own profile.");
+      return;
+    }
     setIsSending(true);
+    setSendError("");
     try {
       if (creative.user_id) {
         await messagingApi.createConversation({
@@ -215,7 +221,15 @@ export default function CreativeProfileDetailPage() {
         setSentSuccess(false);
         setContactModalOpen(false);
         setMessageText("");
+        setSendError("");
       }, 1500);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setSendError(
+        typeof detail === "string"
+          ? detail
+          : "Could not send your message right now. Please try again."
+      );
     } finally {
       setIsSending(false);
     }
@@ -626,11 +640,18 @@ export default function CreativeProfileDetailPage() {
                     />
                   </div>
 
+                  {sendError && (
+                    <p className="text-xs font-semibold text-rose-600">{sendError}</p>
+                  )}
+
                   <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EEEAF5]">
                     <Button
                       type="button"
                       variant="ghost"
-                      onClick={() => setContactModalOpen(false)}
+                      onClick={() => {
+                        setSendError("");
+                        setContactModalOpen(false);
+                      }}
                     >
                       Cancel
                     </Button>

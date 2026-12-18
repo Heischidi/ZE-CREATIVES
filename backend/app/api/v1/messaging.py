@@ -7,7 +7,8 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.deps import DBSession, ActiveUser
-from app.models import Conversation, ConversationParticipant, Message, User
+from app.core.enums import NotificationType
+from app.models import Conversation, ConversationParticipant, Message, Notification, User
 
 router = APIRouter()
 
@@ -40,14 +41,30 @@ async def list_my_conversations(db: DBSession, current_user: ActiveUser):
 
     items = []
     for c in convos:
-        # Find the other participant
+        # Find the current user and other participant
+        my_part = next((p for p in c.participants if p.user_id == current_user.id), None)
         other_part = next((p for p in c.participants if p.user_id != current_user.id), None)
-        last_msg = c.messages[-1] if c.messages else None
+        valid_msgs = sorted(
+            [m for m in (c.messages or []) if m.deleted_at is None],
+            key=lambda m: m.created_at or datetime.min.replace(tzinfo=timezone.utc),
+        )
+        last_msg = valid_msgs[-1] if valid_msgs else None
+        unread_count = sum(
+            1
+            for m in valid_msgs
+            if m.sender_id != current_user.id
+            and (
+                my_part is None
+                or my_part.last_read_at is None
+                or (m.created_at is not None and m.created_at > my_part.last_read_at)
+            )
+        )
         items.append({
             "id": str(c.id),
             "subject": c.subject,
             "last_message_at": c.last_message_at.isoformat() if c.last_message_at else None,
             "last_message": last_msg.content if last_msg else None,
+            "unread_count": unread_count,
             "other_participant": {
                 "id": str(other_part.user.id),
                 "name": f"{other_part.user.first_name} {other_part.user.last_name}",
@@ -61,26 +78,83 @@ async def list_my_conversations(db: DBSession, current_user: ActiveUser):
 
 @router.post("/conversations", status_code=status.HTTP_201_CREATED)
 async def create_conversation(payload: CreateConversationRequest, db: DBSession, current_user: ActiveUser):
+    if payload.recipient_user_id == current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot start a conversation with yourself.",
+        )
+
+    clean_msg = (payload.initial_message or "").strip()
+    if not clean_msg:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Message cannot be empty.",
+        )
+
     now = datetime.now(timezone.utc)
-    conv = Conversation(subject=payload.subject, last_message_at=now)
-    db.add(conv)
-    await db.flush()
 
-    # Add participants
-    p1 = ConversationParticipant(conversation_id=conv.id, user_id=current_user.id)
-    p2 = ConversationParticipant(conversation_id=conv.id, user_id=payload.recipient_user_id)
-    db.add_all([p1, p2])
+    # Reuse an existing 1-on-1 conversation between these two users if one exists
+    my_conv_ids_subq = (
+        select(ConversationParticipant.conversation_id)
+        .where(ConversationParticipant.user_id == current_user.id)
+    )
+    existing_res = await db.execute(
+        select(Conversation)
+        .join(ConversationParticipant, ConversationParticipant.conversation_id == Conversation.id)
+        .where(
+            Conversation.id.in_(my_conv_ids_subq),
+            ConversationParticipant.user_id == payload.recipient_user_id,
+        )
+        .order_by(Conversation.last_message_at.desc().nullslast(), Conversation.created_at.desc())
+        .limit(1)
+    )
+    existing_conv = existing_res.scalar_one_or_none()
 
-    # Add initial message
+    if existing_conv:
+        conv = existing_conv
+        conv.last_message_at = now
+        if payload.subject and not conv.subject:
+            conv.subject = payload.subject
+        await db.execute(
+            update(ConversationParticipant)
+            .where(
+                ConversationParticipant.conversation_id == conv.id,
+                ConversationParticipant.user_id == current_user.id,
+            )
+            .values(last_read_at=now)
+        )
+    else:
+        conv = Conversation(subject=payload.subject, last_message_at=now)
+        db.add(conv)
+        await db.flush()
+
+        p1 = ConversationParticipant(conversation_id=conv.id, user_id=current_user.id, last_read_at=now)
+        p2 = ConversationParticipant(conversation_id=conv.id, user_id=payload.recipient_user_id)
+        db.add_all([p1, p2])
+
     msg = Message(
         conversation_id=conv.id,
         sender_id=current_user.id,
-        content=payload.initial_message,
+        content=clean_msg,
     )
     db.add(msg)
+
+    sender_name = f"{current_user.first_name} {current_user.last_name}".strip() or current_user.email
+    db.add(
+        Notification(
+            user_id=payload.recipient_user_id,
+            type=NotificationType.NEW_MESSAGE,
+            title=f"New message from {sender_name}",
+            message=clean_msg[:160],
+            data={
+                "conversation_id": str(conv.id),
+                "sender_id": str(current_user.id),
+            },
+        )
+    )
     await db.flush()
 
-    return {"message": "Conversation started.", "conversation_id": str(conv.id)}
+    return {"message": "Message sent.", "conversation_id": str(conv.id)}
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -128,14 +202,23 @@ async def send_message(conversation_id: UUID, payload: SendMessageRequest, db: D
             ConversationParticipant.user_id == current_user.id,
         )
     )
-    if not part_res.scalar_one_or_none():
+    my_part = part_res.scalar_one_or_none()
+    if not my_part:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation.")
 
+    clean_content = (payload.content or "").strip()
+    if not clean_content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Message cannot be empty.",
+        )
+
     now = datetime.now(timezone.utc)
+    my_part.last_read_at = now
     msg = Message(
         conversation_id=conversation_id,
         sender_id=current_user.id,
-        content=payload.content,
+        content=clean_content,
         attachments=payload.attachments,
     )
     db.add(msg)
@@ -144,6 +227,29 @@ async def send_message(conversation_id: UUID, payload: SendMessageRequest, db: D
     await db.execute(
         update(Conversation).where(Conversation.id == conversation_id).values(last_message_at=now)
     )
+
+    # Notify other participants in the conversation
+    other_parts_res = await db.execute(
+        select(ConversationParticipant).where(
+            ConversationParticipant.conversation_id == conversation_id,
+            ConversationParticipant.user_id != current_user.id,
+        )
+    )
+    sender_name = f"{current_user.first_name} {current_user.last_name}".strip() or current_user.email
+    for other in other_parts_res.scalars().all():
+        db.add(
+            Notification(
+                user_id=other.user_id,
+                type=NotificationType.NEW_MESSAGE,
+                title=f"New message from {sender_name}",
+                message=clean_content[:160],
+                data={
+                    "conversation_id": str(conversation_id),
+                    "sender_id": str(current_user.id),
+                },
+            )
+        )
+
     await db.flush()
 
     return {

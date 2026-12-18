@@ -208,6 +208,7 @@ interface ConversationItem {
   subject?: string | null;
   last_message_at?: string | null;
   last_message?: string | null;
+  unread_count?: number;
   other_participant?: {
     id: string;
     name: string;
@@ -477,25 +478,50 @@ export default function ClientDashboardPage() {
   }, [mounted, isAuthenticated, user, fetchWorkspaceData]);
 
   // Load messages when activeConversationId changes
-  const fetchMessagesForConversation = useCallback(async (convId: string) => {
-    setLoadingMessages(true);
-    try {
-      const res = await messagingApi.getMessages(convId);
-      if (Array.isArray(res.data)) {
-        setChatMessages(res.data);
+  const fetchMessagesForConversation = useCallback(
+    async (convId: string, silent = false) => {
+      if (!silent) setLoadingMessages(true);
+      try {
+        const res = await messagingApi.getMessages(convId);
+        if (Array.isArray(res.data)) {
+          setChatMessages(res.data);
+        }
+      } catch {
+        if (!silent) setChatMessages([]);
+      } finally {
+        if (!silent) setLoadingMessages(false);
       }
-    } catch {
-      setChatMessages([]);
-    } finally {
-      setLoadingMessages(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     if (activeConversationId) {
       fetchMessagesForConversation(activeConversationId);
     }
   }, [activeConversationId, fetchMessagesForConversation]);
+
+  // Live auto-polling every 5s while Messages tab is active and page is visible
+  useEffect(() => {
+    if (!mounted || !isAuthenticated || activeTab !== "messages") return;
+    const timer = setInterval(async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      try {
+        const convRes = await messagingApi.listConversations();
+        if (Array.isArray(convRes.data)) {
+          setConversations(convRes.data);
+        }
+      } catch {
+        // Ignore transient polling failures
+      }
+      if (activeConversationId) {
+        await fetchMessagesForConversation(activeConversationId, true);
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [mounted, isAuthenticated, activeTab, activeConversationId, fetchMessagesForConversation]);
 
   // ─── Derived Telemetry ──────────────────────────────────────────────────────
   const activeJobsCount = useMemo(
@@ -826,7 +852,7 @@ export default function ClientDashboardPage() {
           `Opportunity at ${profile?.organisation_name || "Our Studio"}`,
         initial_message: `Hi ${recipientName.split(" ")[0]} — reaching out from ${
           profile?.organisation_name || "our team"
-        } regarding our creative role on Ze: Creatives.`,
+        } regarding our creative role on Zë Creatives.`,
       });
       setInspectingApplicant(null);
       await fetchWorkspaceData(true);
@@ -2158,9 +2184,16 @@ export default function ClientDashboardPage() {
                                 <p className="text-xs font-extrabold text-[#171526] truncate">
                                   {c.other_participant?.name || "Creative"}
                                 </p>
-                                <span className="text-[10px] font-semibold text-[#7952F5] uppercase">
-                                  {c.other_participant?.role || "creative"}
-                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {(c.unread_count || 0) > 0 && !isSelected && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-[#7952F5] text-white text-[10px] font-extrabold leading-none">
+                                      {c.unread_count}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] font-semibold text-[#7952F5] uppercase">
+                                    {c.other_participant?.role || "creative"}
+                                  </span>
+                                </div>
                               </div>
                               {c.subject && (
                                 <p className="text-[11px] font-bold text-[#7952F5] truncate mt-0.5">
