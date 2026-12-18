@@ -62,13 +62,14 @@ async def apply_to_job(job_id: UUID, payload: ApplyJobRequest, db: DBSession, cu
         status=ApplicationStatus.SUBMITTED,
     )
     db.add(app_obj)
+    await db.flush()
 
     # Increment job applications count
     job.applications_count = (job.applications_count or 0) + 1
 
     # Initial history entry
     history = ApplicationStatusHistory(
-        application=app_obj,
+        application_id=app_obj.id,
         new_status=ApplicationStatus.SUBMITTED,
         changed_by_id=current_user.id,
         notes="Application submitted",
@@ -79,7 +80,7 @@ async def apply_to_job(job_id: UUID, payload: ApplyJobRequest, db: DBSession, cu
     if job.client and job.client.user_id:
         db.add(Notification(
             user_id=job.client.user_id,
-            type=NotificationType.NEW_APPLICATION,
+            type=NotificationType.APPLICATION_RECEIVED,
             title=f"New Applicant for {job.title}",
             message=f"{current_user.first_name} {current_user.last_name} applied to '{job.title}'.",
             data={"job_id": str(job.id), "creative_profile_id": str(profile.id)},
@@ -293,9 +294,19 @@ async def update_application_status(
     if app_obj.creative_profile and app_obj.creative_profile.user_id:
         job_title = app_obj.job.title if app_obj.job else "your job application"
         org_name = client_prof.organisation_name or "Client Studio"
+        status_notif_map = {
+            ApplicationStatus.SHORTLISTED: NotificationType.APPLICATION_SHORTLISTED,
+            ApplicationStatus.INTERVIEW: NotificationType.INTERVIEW_INVITED,
+            ApplicationStatus.OFFERED: NotificationType.OFFER_RECEIVED,
+            ApplicationStatus.HIRED: NotificationType.OFFER_RECEIVED,
+            ApplicationStatus.REJECTED: NotificationType.APPLICATION_REJECTED,
+        }
+        notif_type = status_notif_map.get(
+            payload.status, NotificationType.APPLICATION_VIEWED
+        )
         db.add(Notification(
             user_id=app_obj.creative_profile.user_id,
-            type=NotificationType.APPLICATION_UPDATE,
+            type=notif_type,
             title=f"Application Update: {job_title}",
             message=f"{org_name} updated your application status for '{job_title}' to {payload.status.value.replace('_', ' ').title()}.",
             data={

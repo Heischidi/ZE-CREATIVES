@@ -21,7 +21,7 @@ import { formatCurrencyRange } from "@/lib/currency";
 export default function JobDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, user } = useAuthStore();
 
   const [job, setJob] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -158,6 +158,15 @@ export default function JobDetailPage() {
       router.push("/sign-in");
       return;
     }
+    if (user && user.role !== "creative") {
+      setErrorMessage(
+        `Only verified Creative accounts can apply for opportunities. You are currently signed in as a ${user.role.replace(
+          "_",
+          " "
+        )}.`
+      );
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage("");
@@ -169,12 +178,28 @@ export default function JobDetailPage() {
       setAppliedSuccess(true);
       setIsApplying(false);
     } catch (err: any) {
-      const detail = err?.response?.data?.detail;
-      if (detail && String(detail).toLowerCase().includes("already applied")) {
+      const rawDetail = err?.response?.data?.detail;
+      const detail =
+        typeof rawDetail === "string"
+          ? rawDetail
+          : Array.isArray(rawDetail) && rawDetail[0]?.msg
+          ? String(rawDetail[0].msg)
+          : "";
+      if (detail && detail.toLowerCase().includes("already applied")) {
         setAppliedSuccess(true);
         setIsApplying(false);
+      } else if (
+        err?.response?.status === 401 ||
+        err?.response?.status === 403
+      ) {
+        setErrorMessage(
+          detail || "Please sign in with a verified Creative account to apply."
+        );
       } else {
-        setErrorMessage(detail || "Failed to submit application. Make sure you are signed in as a Creative.");
+        setErrorMessage(
+          detail ||
+            "Could not submit your application right now. Please try again."
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -226,7 +251,14 @@ export default function JobDetailPage() {
                 ) : (
                   <Button
                     size="lg"
-                    onClick={() => setIsApplying(true)}
+                    onClick={() => {
+                      if (!isAuthenticated) {
+                        router.push("/sign-in");
+                        return;
+                      }
+                      setErrorMessage("");
+                      setIsApplying(true);
+                    }}
                     className="rounded-full shadow-lg"
                   >
                     Apply for Position
@@ -320,11 +352,11 @@ export default function JobDetailPage() {
                 <div className="flex items-center gap-2 mb-2 text-[#7957F5]">
                   <Sparkles className="w-4 h-4" />
                   <span className="text-xs font-bold uppercase tracking-wider">
-                    Ze: Quality Guarantee
+                    Zë Quality Guarantee
                   </span>
                 </div>
                 <p className="text-xs text-[#777386] leading-relaxed">
-                  All contracts created through Ze: Creatives benefit from verified employer briefs,
+                  All contracts created through Zë Creatives benefit from verified employer briefs,
                   prompt client feedback, and platform governance.
                 </p>
               </div>
@@ -340,7 +372,7 @@ export default function JobDetailPage() {
                 Apply for {job.title}
               </h3>
               <p className="text-xs text-[#777386] mb-6">
-                Your verified Ze: profile and portfolio will be attached automatically.
+                Your verified Zë profile and portfolio will be attached automatically.
               </p>
 
               <form onSubmit={handleApply} className="space-y-4">

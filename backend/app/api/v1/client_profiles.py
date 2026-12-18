@@ -172,7 +172,7 @@ async def invite_creative_to_job(
 
     db.add(Notification(
         user_id=creative_profile.user_id,
-        type=NotificationType.JOB_MATCH,
+        type=NotificationType.NEW_JOB_MATCH,
         title=f"Direct Role Invitation from {org_name}",
         message=f"{org_name} invited you to consider '{job_title}'. Check your messages to respond.",
         data={

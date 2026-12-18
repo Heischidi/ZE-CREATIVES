@@ -104,9 +104,10 @@ async def update_user_status(
 
     audit = AdminAuditLog(
         admin_id=admin.id,
-        action=AuditAction.UPDATE_USER_STATUS,
-        target_type="user",
-        target_id=user.id,
+        action=AuditAction.SETTINGS_UPDATED,
+        target_user_id=user.id,
+        target_resource_type="user",
+        target_resource_id=str(user.id),
         description=f"Changed user {user.email} status from {prev} to {payload.status}. Reason: {payload.reason or 'N/A'}",
     )
     db.add(audit)
