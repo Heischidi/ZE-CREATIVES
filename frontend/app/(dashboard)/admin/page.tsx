@@ -48,6 +48,14 @@ import {
   DashboardShell,
   type DashboardNavItem,
 } from "@/components/dashboard/DashboardShell";
+import {
+  GrowthAreaChart,
+  DonutBreakdownChart,
+  VerticalBarChart,
+  GroupedBarChart,
+  HorizontalComparisonChart,
+  type GrowthTimelinePoint,
+} from "@/components/admin/AdminCharts";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import {
   adminApi,
@@ -374,7 +382,34 @@ export default function AdminDashboardPage() {
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   // Data states
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<{
+    total_users: number;
+    total_creatives: number;
+    total_clients: number;
+    total_admins: number;
+    pending_creative_applications: number;
+    total_creative_applications: number;
+    pending_client_applications: number;
+    total_client_applications: number;
+    active_jobs: number;
+    total_jobs: number;
+    total_applications: number;
+    suspended_accounts: number;
+    invited_accounts: number;
+    total_categories: number;
+    acceptance_rate: number;
+    charts?: {
+      growth_30d?: GrowthTimelinePoint[];
+      growth_6m?: GrowthTimelinePoint[];
+      job_application_stages?: Record<string, number>;
+      category_breakdown?: Array<{ name: string; creatives: number; jobs: number }>;
+      blog_summary?: {
+        total_posts: number;
+        total_likes: number;
+        total_comments: number;
+      };
+    };
+  }>({
     total_users: 0,
     total_creatives: 0,
     total_clients: 0,
@@ -389,7 +424,14 @@ export default function AdminDashboardPage() {
     suspended_accounts: 0,
     invited_accounts: 0,
     total_categories: 20,
-    acceptance_rate: 14.2,
+    acceptance_rate: 0,
+    charts: {
+      growth_30d: [],
+      growth_6m: [],
+      job_application_stages: {},
+      category_breakdown: [],
+      blog_summary: { total_posts: 0, total_likes: 0, total_comments: 0 },
+    },
   });
   const [creativeApps, setCreativeApps] = useState<CreativeAppItem[]>([]);
   const [clientApps, setClientApps] = useState<ClientAppItem[]>([]);
@@ -1483,312 +1525,407 @@ export default function AdminDashboardPage() {
           {/* ═══════════════════════════════════════════════════════════════════
               TAB 2: PLATFORM STATISTICS & TELEMETRY
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "statistics" && (
-            <div className="space-y-8">
-              {/* 4 Primary KPI Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Total Platform Users</p>
-                    <Users className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {stats.total_users}
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    {stats.total_creatives} creatives • {stats.total_clients} clients • {stats.total_admins} admins
-                  </p>
-                </GlassCard>
+          {activeTab === "statistics" && (() => {
+            const growth30d = stats.charts?.growth_30d || [];
+            const growth6m = stats.charts?.growth_6m || [];
+            const stageMap = stats.charts?.job_application_stages || {};
+            const categoryBreakdown = stats.charts?.category_breakdown || [];
+            const blogSummary = stats.charts?.blog_summary || {
+              total_posts: blogPosts.length,
+              total_likes: blogPosts.reduce((s, p) => s + (p.likes_count || 0), 0),
+              total_comments: blogPosts.reduce((s, p) => s + (p.comments_count || 0), 0),
+            };
+            const topJobsByEngagement = [...jobsList]
+              .sort(
+                (a, b) =>
+                  (b.views_count || 0) +
+                  (b.applications_count || 0) * 5 -
+                  ((a.views_count || 0) + (a.applications_count || 0) * 5)
+              )
+              .slice(0, 6);
+            const activeAccountCount = Math.max(
+              0,
+              stats.total_users - stats.invited_accounts - stats.suspended_accounts
+            );
 
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Curated Acceptance Rate</p>
-                    <Award className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-emerald-600 mt-2">
-                    {stats.acceptance_rate}%
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    {approvedCreativeApps + approvedClientApps} total approved dossiers
-                  </p>
-                </GlassCard>
+            return (
+              <div className="space-y-6">
+                {/* Row 1: 4 Primary KPI Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <GlassCard variant="strong" className="p-5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-[#77738D] font-semibold">Total Platform Users</p>
+                      <Users className="w-4 h-4 text-[#7952F5]" />
+                    </div>
+                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                      {stats.total_users}
+                    </p>
+                    <p className="text-[11px] text-[#77738D] mt-1">
+                      {stats.total_creatives} creatives • {stats.total_clients} clients • {stats.total_admins} admins
+                    </p>
+                  </GlassCard>
 
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Active Live Jobs</p>
-                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {activeJobsCount}
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    {jobsList.length} total posted • {featuredJobsCount} featured
-                  </p>
-                </GlassCard>
+                  <GlassCard variant="strong" className="p-5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-[#77738D] font-semibold">Curated Acceptance Rate</p>
+                      <Award className="w-4 h-4 text-emerald-600" />
+                    </div>
+                    <p className="text-2xl font-extrabold text-emerald-600 mt-2">
+                      {stats.acceptance_rate}%
+                    </p>
+                    <p className="text-[11px] text-[#77738D] mt-1">
+                      {approvedCreativeApps + approvedClientApps} total approved dossiers
+                    </p>
+                  </GlassCard>
 
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Account Health</p>
-                    <ShieldCheck className="w-4 h-4 text-amber-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {stats.invited_accounts}
-                    <span className="text-xs font-bold text-[#77738D] ml-1.5">invited</span>
-                  </p>
-                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                    {stats.suspended_accounts} suspended account(s)
-                  </p>
-                </GlassCard>
-              </div>
+                  <GlassCard variant="strong" className="p-5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-[#77738D] font-semibold">Active Live Jobs</p>
+                      <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                    </div>
+                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                      {activeJobsCount}
+                    </p>
+                    <p className="text-[11px] text-[#77738D] mt-1">
+                      {jobsList.length} total posted • {featuredJobsCount} featured
+                    </p>
+                  </GlassCard>
 
-              {/* 2 Vetting Funnel Cards */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <GlassCard variant="strong" className="p-5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs text-[#77738D] font-semibold">Account Health</p>
+                      <ShieldCheck className="w-4 h-4 text-amber-600" />
+                    </div>
+                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                      {stats.invited_accounts}
+                      <span className="text-xs font-bold text-[#77738D] ml-1.5">invited</span>
+                    </p>
+                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                      {stats.suspended_accounts} suspended account(s)
+                    </p>
+                  </GlassCard>
+                </div>
+
+                {/* Row 2: Full-Width Hero Growth Graph */}
                 <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Creative Vetting Pipeline
+                      <h2 className="text-base font-extrabold text-[#171526] flex items-center gap-2">
+                        <BarChart3 className="w-4 h-4 text-[#7952F5]" />
+                        Platform Growth & Marketplace Activity
                       </h2>
-                      <p className="text-xs text-[#77738D]">
-                        {creativeApps.length} total creative applications submitted
+                      <p className="text-xs text-[#77738D] mt-0.5">
+                        Live registrations, posted opportunities, applications, and The Blog activity from the database.
                       </p>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleTabChange("creative_vetting")}
-                      className="rounded-full shrink-0"
-                    >
-                      Open Creative Vetting
-                    </Button>
+                    <Badge variant="subtle" size="sm">
+                      Live Telemetry
+                    </Badge>
                   </div>
-
-                  <div className="space-y-3 text-xs">
-                    {[
-                      {
-                        label: "Pending / In Review",
-                        count: pendingCreativeCount,
-                        barClass: "bg-amber-500",
-                        textClass: "text-amber-700",
-                      },
-                      {
-                        label: "Approved",
-                        count: approvedCreativeApps,
-                        barClass: "bg-emerald-500",
-                        textClass: "text-emerald-700",
-                      },
-                      {
-                        label: "Rejected",
-                        count: rejectedCreativeApps,
-                        barClass: "bg-rose-500",
-                        textClass: "text-rose-700",
-                      },
-                    ].map((row) => {
-                      const pct =
-                        creativeApps.length > 0
-                          ? Math.round((row.count / creativeApps.length) * 100)
-                          : 0;
-                      return (
-                        <div key={row.label} className="space-y-1.5">
-                          <div className="flex items-center justify-between font-semibold">
-                            <span className="text-[#171526]">{row.label}</span>
-                            <span className={row.textClass}>
-                              {row.count} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${row.barClass} transition-all`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <GrowthAreaChart daily30={growth30d} monthly6={growth6m} />
                 </GlassCard>
 
-                <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Client Vetting Pipeline
-                      </h2>
-                      <p className="text-xs text-[#77738D]">
-                        {clientApps.length} total client organisation requests
-                      </p>
+                {/* Row 3: 2-Column Donut Charts */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <GlassCard variant="strong" className="p-6 space-y-5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#171526]">
+                          Platform User Composition
+                        </h2>
+                        <p className="text-xs text-[#77738D]">
+                          Active accounts split by role across Zë
+                        </p>
+                      </div>
+                      <Users className="w-4 h-4 text-[#7952F5]" />
                     </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleTabChange("client_vetting")}
-                      className="rounded-full shrink-0"
-                    >
-                      Open Client Vetting
-                    </Button>
-                  </div>
-
-                  <div className="space-y-3 text-xs">
-                    {[
-                      {
-                        label: "Pending / In Review",
-                        count: pendingClientCount,
-                        barClass: "bg-amber-500",
-                        textClass: "text-amber-700",
-                      },
-                      {
-                        label: "Approved",
-                        count: approvedClientApps,
-                        barClass: "bg-emerald-500",
-                        textClass: "text-emerald-700",
-                      },
-                      {
-                        label: "Rejected",
-                        count: rejectedClientApps,
-                        barClass: "bg-rose-500",
-                        textClass: "text-rose-700",
-                      },
-                    ].map((row) => {
-                      const pct =
-                        clientApps.length > 0
-                          ? Math.round((row.count / clientApps.length) * 100)
-                          : 0;
-                      return (
-                        <div key={row.label} className="space-y-1.5">
-                          <div className="flex items-center justify-between font-semibold">
-                            <span className="text-[#171526]">{row.label}</span>
-                            <span className={row.textClass}>
-                              {row.count} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${row.barClass} transition-all`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </GlassCard>
-              </div>
-
-              {/* 3 Directory & Marketplace Health Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-[#171526]">
-                      Creatives Directory Stats
-                    </h3>
-                    <Users className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Total Vetted Creatives</span>
-                      <span className="font-bold text-[#171526]">{creativesRoster.length}</span>
+                    <DonutBreakdownChart
+                      centerLabel="Total Users"
+                      centerValue={stats.total_users}
+                      slices={[
+                        { label: "Creatives", value: stats.total_creatives, color: "#7952F5" },
+                        { label: "Clients", value: stats.total_clients, color: "#10B981" },
+                        { label: "Admins", value: stats.total_admins, color: "#171526" },
+                      ]}
+                    />
+                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#EAE1FF] text-center text-xs">
+                      <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                        <p className="text-base font-extrabold text-emerald-700">{activeAccountCount}</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">Active</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                        <p className="text-base font-extrabold text-amber-700">{stats.invited_accounts}</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80">Invited</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                        <p className="text-base font-extrabold text-rose-700">{stats.suspended_accounts}</p>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-800/80">Suspended</p>
+                      </div>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Public vs Hidden</span>
-                      <span className="font-bold text-emerald-700">
-                        {publicCreativesCount} public / {hiddenCreativesCount} hidden
+                  </GlassCard>
+
+                  <GlassCard variant="strong" className="p-6 space-y-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#171526]">
+                          Jobs Moderation Distribution
+                        </h2>
+                        <p className="text-xs text-[#77738D]">
+                          Status breakdown across {jobsList.length} posted brief(s)
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-[11px] font-extrabold text-[#7952F5]">
+                        ★ {featuredJobsCount} Featured
                       </span>
                     </div>
-                    <div className="h-2 rounded-full bg-[#F4F0FF] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#7952F5] to-[#9B55FF]"
-                        style={{
-                          width: `${
-                            creativesRoster.length > 0
-                              ? Math.round((publicCreativesCount / creativesRoster.length) * 100)
-                              : 0
-                          }%`,
-                        }}
+                    <DonutBreakdownChart
+                      centerLabel="Total Jobs"
+                      centerValue={jobsList.length}
+                      slices={[
+                        { label: "Active", value: activeJobsCount, color: "#10B981" },
+                        { label: "Pending Review", value: pendingJobsCount, color: "#F59E0B" },
+                        { label: "Paused", value: pausedJobsCount, color: "#9B55FF" },
+                        { label: "Closed", value: closedJobsCount, color: "#77738D" },
+                        { label: "Rejected", value: rejectedJobsCount, color: "#F43F5E" },
+                      ]}
+                    />
+                  </GlassCard>
+                </div>
+
+                {/* Row 4: 2-Column Pipeline & Hiring Funnel Bar Graphs */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <GlassCard variant="strong" className="p-6 space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#171526]">
+                          Vetting Pipelines Comparison
+                        </h2>
+                        <p className="text-xs text-[#77738D]">
+                          {creativeApps.length} creative dossier(s) vs {clientApps.length} client request(s)
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleTabChange("creative_vetting")}
+                          className="rounded-full shrink-0 text-[11px]"
+                        >
+                          Creative Vetting
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleTabChange("client_vetting")}
+                          className="rounded-full shrink-0 text-[11px]"
+                        >
+                          Client Vetting
+                        </Button>
+                      </div>
+                    </div>
+
+                    <GroupedBarChart
+                      seriesLegend={[
+                        { name: "Creative Vetting", color: "#7952F5" },
+                        { name: "Client Vetting", color: "#10B981" },
+                      ]}
+                      groups={[
+                        {
+                          label: "Pending / In Review",
+                          values: [
+                            { series: "Creative Vetting", value: pendingCreativeCount, color: "#7952F5" },
+                            { series: "Client Vetting", value: pendingClientCount, color: "#10B981" },
+                          ],
+                        },
+                        {
+                          label: "Approved",
+                          values: [
+                            { series: "Creative Vetting", value: approvedCreativeApps, color: "#7952F5" },
+                            { series: "Client Vetting", value: approvedClientApps, color: "#10B981" },
+                          ],
+                        },
+                        {
+                          label: "Rejected",
+                          values: [
+                            { series: "Creative Vetting", value: rejectedCreativeApps, color: "#7952F5" },
+                            { series: "Client Vetting", value: rejectedClientApps, color: "#10B981" },
+                          ],
+                        },
+                      ]}
+                    />
+                  </GlassCard>
+
+                  <GlassCard variant="strong" className="p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#171526]">
+                          Job Application Hiring Funnel
+                        </h2>
+                        <p className="text-xs text-[#77738D]">
+                          {stats.total_applications} total application(s) across hiring stages
+                        </p>
+                      </div>
+                      <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                    </div>
+
+                    <VerticalBarChart
+                      emptyMessage="No job applications submitted yet."
+                      items={[
+                        {
+                          label: "Submitted",
+                          shortLabel: "Subm.",
+                          value: stageMap.submitted || 0,
+                          color: "#7952F5",
+                        },
+                        {
+                          label: "Under Review",
+                          shortLabel: "Review",
+                          value: stageMap.under_review || 0,
+                          color: "#9B55FF",
+                        },
+                        {
+                          label: "Shortlisted",
+                          shortLabel: "Short.",
+                          value: stageMap.shortlisted || 0,
+                          color: "#6366F1",
+                        },
+                        {
+                          label: "Interview",
+                          shortLabel: "Intv.",
+                          value: stageMap.interview || 0,
+                          color: "#F59E0B",
+                        },
+                        {
+                          label: "Offered",
+                          shortLabel: "Offer",
+                          value: stageMap.offered || 0,
+                          color: "#14B8A6",
+                        },
+                        {
+                          label: "Accepted / Hired",
+                          shortLabel: "Hired",
+                          value: stageMap.hired || 0,
+                          color: "#10B981",
+                        },
+                        {
+                          label: "Rejected",
+                          shortLabel: "Rej.",
+                          value: stageMap.rejected || 0,
+                          color: "#F43F5E",
+                        },
+                      ]}
+                    />
+                  </GlassCard>
+                </div>
+
+                {/* Row 5: Marketplace Disciplines & Engagement Breakdown */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <GlassCard variant="strong" className="p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-base font-extrabold text-[#171526]">
+                          Creative Disciplines & Opportunity Demand
+                        </h2>
+                        <p className="text-xs text-[#77738D]">
+                          Vetted creatives vs posted jobs across Zë&apos;s categories
+                        </p>
+                      </div>
+                      <Layers className="w-4 h-4 text-[#7952F5]" />
+                    </div>
+                    <HorizontalComparisonChart
+                      primaryColor="#7952F5"
+                      secondaryColor="#F59E0B"
+                      emptyMessage="Category distribution will appear as creatives select disciplines and clients post jobs."
+                      items={categoryBreakdown.slice(0, 8).map((c) => ({
+                        label: c.name,
+                        primaryValue: c.creatives,
+                        secondaryValue: c.jobs,
+                        primaryLabel: "Creatives",
+                        secondaryLabel: "Jobs",
+                      }))}
+                    />
+                  </GlassCard>
+
+                  <div className="space-y-6">
+                    <GlassCard variant="strong" className="p-6 space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-base font-extrabold text-[#171526]">
+                            Top Opportunities Engagement
+                          </h2>
+                          <p className="text-xs text-[#77738D]">
+                            Views vs applications for your top-performing briefs
+                          </p>
+                        </div>
+                        <Eye className="w-4 h-4 text-[#7952F5]" />
+                      </div>
+                      <HorizontalComparisonChart
+                        primaryColor="#9B55FF"
+                        secondaryColor="#10B981"
+                        emptyMessage="No job opportunities posted yet."
+                        items={topJobsByEngagement.map((j) => ({
+                          label: j.title,
+                          primaryValue: j.views_count || 0,
+                          secondaryValue: j.applications_count || 0,
+                          primaryLabel: "Views",
+                          secondaryLabel: "Applications",
+                        }))}
                       />
-                    </div>
-                    <div className="flex justify-between pt-1">
-                      <span className="text-[#77738D]">Total Portfolio Projects</span>
-                      <span className="font-bold text-[#171526]">{totalPortfolioProjects}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Total Profile Views</span>
-                      <span className="font-bold text-[#7952F5]">
-                        {totalProfileViews.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                </GlassCard>
+                    </GlassCard>
 
-                <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-[#171526]">
-                      Client Workspaces Stats
-                    </h3>
-                    <Building className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Total Client Studios</span>
-                      <span className="font-bold text-[#171526]">{clientsRoster.length}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Verified Studios</span>
-                      <span className="font-bold text-emerald-700">{verifiedClientsCount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Unverified Studios</span>
-                      <span className="font-bold text-amber-700">
-                        {clientsRoster.length - verifiedClientsCount}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Total Posted Jobs</span>
-                      <span className="font-bold text-[#171526]">{jobsList.length}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Total Job Applications</span>
-                      <span className="font-bold text-[#7952F5]">{stats.total_applications}</span>
-                    </div>
-                  </div>
-                </GlassCard>
+                    {/* Compact Directory & The Blog Summary Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <GlassCard variant="strong" className="p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-[#77738D]">Directory</span>
+                          <Users className="w-3.5 h-3.5 text-[#7952F5]" />
+                        </div>
+                        <p className="text-lg font-extrabold text-[#171526]">
+                          {publicCreativesCount}
+                          <span className="text-xs font-semibold text-[#77738D] ml-1">
+                            / {creativesRoster.length} public
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-[#77738D]">
+                          {totalPortfolioProjects} projects • {totalProfileViews.toLocaleString()} views
+                        </p>
+                      </GlassCard>
 
-                <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold text-[#171526]">
-                      Jobs Moderation Distribution
-                    </h3>
-                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Active</span>
-                      <span className="font-bold text-emerald-700">{activeJobsCount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Pending Review</span>
-                      <span className="font-bold text-amber-700">{pendingJobsCount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Paused</span>
-                      <span className="font-bold text-[#171526]">{pausedJobsCount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Closed</span>
-                      <span className="font-bold text-[#77738D]">{closedJobsCount}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-[#77738D]">Rejected</span>
-                      <span className="font-bold text-rose-600">{rejectedJobsCount}</span>
-                    </div>
-                    <div className="flex justify-between pt-1 border-t border-[#EAE1FF]">
-                      <span className="text-[#77738D]">Featured Listings</span>
-                      <span className="font-bold text-[#7952F5]">★ {featuredJobsCount}</span>
+                      <GlassCard variant="strong" className="p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-[#77738D]">Client Studios</span>
+                          <Building className="w-3.5 h-3.5 text-emerald-600" />
+                        </div>
+                        <p className="text-lg font-extrabold text-[#171526]">
+                          {verifiedClientsCount}
+                          <span className="text-xs font-semibold text-[#77738D] ml-1">
+                            / {clientsRoster.length} verified
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-[#77738D]">
+                          {hiddenCreativesCount} hidden creative(s)
+                        </p>
+                      </GlassCard>
+
+                      <GlassCard variant="strong" className="p-4 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-[#77738D]">The Blog</span>
+                          <Heart className="w-3.5 h-3.5 text-pink-500" />
+                        </div>
+                        <p className="text-lg font-extrabold text-[#171526]">
+                          {blogSummary.total_posts}
+                          <span className="text-xs font-semibold text-[#77738D] ml-1">posts</span>
+                        </p>
+                        <p className="text-[11px] text-[#77738D]">
+                          {blogSummary.total_likes} likes • {blogSummary.total_comments} comments
+                        </p>
+                      </GlassCard>
                     </div>
                   </div>
-                </GlassCard>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* ═══════════════════════════════════════════════════════════════════
               TAB 2: CREATIVE VETTING & SCREENING QUEUE

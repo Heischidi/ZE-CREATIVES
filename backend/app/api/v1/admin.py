@@ -4,7 +4,7 @@ All routes require admin or super_admin role.
 """
 from uuid import UUID
 from typing import Optional
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, HTTPException, status, Query
 from sqlalchemy import select, func, update, delete
@@ -15,7 +15,7 @@ from app.core.deps import DBSession, AdminUser, SuperAdminUser
 from app.core.config import settings
 from app.core.enums import (
     UserRole, AccountStatus, AuditAction, CreativeApplicationStatus,
-    JobStatus, AvailabilityStatus,
+    JobStatus, AvailabilityStatus, ApplicationStatus,
 )
 from app.core.security import create_invitation_token, invitation_token_expiry
 from app.core.identity import ensure_unique_username, generate_unique_member_id
@@ -94,8 +94,183 @@ async def admin_dashboard(db: DBSession, admin: AdminUser):
     acceptance_rate = (
         round((approved_creative_apps / total_creative_apps) * 100, 1)
         if total_creative_apps > 0
-        else 14.2
+        else 0.0
     )
+
+    # ─── Time-series & Distribution Analytics for Admin Charts ───────────────
+    def _to_utc(dt: Optional[datetime]) -> Optional[datetime]:
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+
+    now_utc = datetime.now(timezone.utc)
+    today_start = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    # 30 daily buckets ending today (UTC)
+    growth_30d: list[dict] = []
+    daily_map: dict[str, dict] = {}
+    for offset in range(29, -1, -1):
+        day_dt = today_start - timedelta(days=offset)
+        day_key = day_dt.strftime("%Y-%m-%d")
+        bucket = {
+            "key": day_key,
+            "label": day_dt.strftime("%b %d"),
+            "creatives": 0,
+            "clients": 0,
+            "jobs": 0,
+            "applications": 0,
+            "blog_posts": 0,
+        }
+        growth_30d.append(bucket)
+        daily_map[day_key] = bucket
+
+    # 6 monthly buckets ending current month (UTC)
+    def _shift_month(year: int, month: int, delta: int) -> tuple[int, int]:
+        total = year * 12 + (month - 1) + delta
+        return total // 12, (total % 12) + 1
+
+    growth_6m: list[dict] = []
+    monthly_map: dict[str, dict] = {}
+    start_year, start_month = _shift_month(now_utc.year, now_utc.month, -5)
+    six_months_start = datetime(start_year, start_month, 1, tzinfo=timezone.utc)
+    for offset in range(-5, 1):
+        y, m = _shift_month(now_utc.year, now_utc.month, offset)
+        month_dt = datetime(y, m, 1, tzinfo=timezone.utc)
+        month_key = month_dt.strftime("%Y-%m")
+        bucket = {
+            "key": month_key,
+            "label": month_dt.strftime("%b %Y"),
+            "creatives": 0,
+            "clients": 0,
+            "jobs": 0,
+            "applications": 0,
+            "blog_posts": 0,
+        }
+        growth_6m.append(bucket)
+        monthly_map[month_key] = bucket
+
+    def _bucket_timestamps(timestamps: list, field: str) -> None:
+        for raw_ts in timestamps:
+            dt = _to_utc(raw_ts)
+            if not dt:
+                continue
+            m_key = dt.strftime("%Y-%m")
+            if m_key in monthly_map:
+                monthly_map[m_key][field] += 1
+            d_key = dt.strftime("%Y-%m-%d")
+            if d_key in daily_map:
+                daily_map[d_key][field] += 1
+
+    creative_ts_res = await db.execute(
+        select(User.created_at).where(
+            User.role == UserRole.CREATIVE,
+            User.deleted_at.is_(None),
+            User.created_at >= six_months_start,
+        )
+    )
+    _bucket_timestamps(list(creative_ts_res.scalars().all()), "creatives")
+
+    client_ts_res = await db.execute(
+        select(User.created_at).where(
+            User.role == UserRole.CLIENT,
+            User.deleted_at.is_(None),
+            User.created_at >= six_months_start,
+        )
+    )
+    _bucket_timestamps(list(client_ts_res.scalars().all()), "clients")
+
+    job_ts_res = await db.execute(
+        select(Job.created_at).where(
+            Job.deleted_at.is_(None),
+            Job.created_at >= six_months_start,
+        )
+    )
+    _bucket_timestamps(list(job_ts_res.scalars().all()), "jobs")
+
+    app_ts_res = await db.execute(
+        select(JobApplication.created_at).where(
+            JobApplication.created_at >= six_months_start,
+        )
+    )
+    _bucket_timestamps(list(app_ts_res.scalars().all()), "applications")
+
+    blog_ts_res = await db.execute(
+        select(CommunityPost.created_at).where(
+            CommunityPost.deleted_at.is_(None),
+            CommunityPost.created_at >= six_months_start,
+        )
+    )
+    _bucket_timestamps(list(blog_ts_res.scalars().all()), "blog_posts")
+
+    # Job application pipeline stages
+    job_application_stages = {st.value: 0 for st in ApplicationStatus}
+    stage_rows = await db.execute(
+        select(JobApplication.status, func.count(JobApplication.id)).group_by(
+            JobApplication.status
+        )
+    )
+    for st_val, cnt in stage_rows.all():
+        key = st_val.value if hasattr(st_val, "value") else str(st_val)
+        job_application_stages[key] = int(cnt or 0)
+
+    # Creative disciplines vs jobs demand
+    cats_res = await db.execute(
+        select(CreativeCategory)
+        .where(CreativeCategory.is_active.is_(True))
+        .order_by(CreativeCategory.sort_order.asc(), CreativeCategory.name.asc())
+    )
+    active_categories = list(cats_res.scalars().all())
+
+    creative_cat_counts_res = await db.execute(
+        select(
+            CreativeProfileCategory.category_id,
+            func.count(func.distinct(CreativeProfileCategory.profile_id)),
+        )
+        .join(CreativeProfile, CreativeProfile.id == CreativeProfileCategory.profile_id)
+        .join(User, User.id == CreativeProfile.user_id)
+        .where(User.deleted_at.is_(None))
+        .group_by(CreativeProfileCategory.category_id)
+    )
+    creative_cat_counts = {
+        cid: int(cnt or 0) for cid, cnt in creative_cat_counts_res.all()
+    }
+
+    job_cat_counts_res = await db.execute(
+        select(Job.category_id, func.count(Job.id))
+        .where(Job.deleted_at.is_(None), Job.category_id.is_not(None))
+        .group_by(Job.category_id)
+    )
+    job_cat_counts = {cid: int(cnt or 0) for cid, cnt in job_cat_counts_res.all()}
+
+    category_breakdown = sorted(
+        [
+            {
+                "name": cat.name,
+                "creatives": creative_cat_counts.get(cat.id, 0),
+                "jobs": job_cat_counts.get(cat.id, 0),
+            }
+            for cat in active_categories
+        ],
+        key=lambda item: item["creatives"] + item["jobs"],
+        reverse=True,
+    )
+
+    # Blog engagement summary
+    blog_summary_res = await db.execute(
+        select(
+            func.count(CommunityPost.id),
+            func.coalesce(func.sum(CommunityPost.likes_count), 0),
+            func.coalesce(func.sum(CommunityPost.comments_count), 0),
+        ).where(CommunityPost.deleted_at.is_(None))
+    )
+    b_posts, b_likes, b_comments = blog_summary_res.one()
+    blog_summary = {
+        "total_posts": int(b_posts or 0),
+        "total_likes": int(b_likes or 0),
+        "total_comments": int(b_comments or 0),
+    }
 
     return {
         "total_users": total_users,
@@ -113,6 +288,13 @@ async def admin_dashboard(db: DBSession, admin: AdminUser):
         "invited_accounts": invited_accounts,
         "total_categories": total_categories,
         "acceptance_rate": acceptance_rate,
+        "charts": {
+            "growth_30d": growth_30d,
+            "growth_6m": growth_6m,
+            "job_application_stages": job_application_stages,
+            "category_breakdown": category_breakdown,
+            "blog_summary": blog_summary,
+        },
     }
 
 
