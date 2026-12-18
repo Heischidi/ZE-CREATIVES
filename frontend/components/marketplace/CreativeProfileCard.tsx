@@ -3,6 +3,7 @@ import Link from "next/link";
 import { MapPin, ShieldCheck, ArrowRight, Image as ImageIcon } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/Button";
+import { getCurrencySymbol } from "@/lib/currency";
 
 export interface CreativeCardData {
   id: string;
@@ -39,12 +40,11 @@ export function mapApiCreativeToCard(c: any): CreativeCardData {
       : availKey === "open_to_offers"
       ? "Open to Offers"
       : "Booked";
-  const cur = c.currency || "USD";
-  const sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : `${cur} `;
+  const sym = getCurrencySymbol(c.currency);
   const rateLabel = c.hourly_rate_min
-    ? `${sym}${c.hourly_rate_min}/hr`
+    ? `${sym}${Number(c.hourly_rate_min).toLocaleString()}/hr`
     : c.hourly_rate
-    ? `${sym}${c.hourly_rate}/hr`
+    ? `${sym}${Number(c.hourly_rate).toLocaleString()}/hr`
     : "Contact for Rate";
   const projs = Array.isArray(c.portfolio_projects) ? c.portfolio_projects : [];
   const thumbs = projs

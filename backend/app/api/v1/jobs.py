@@ -27,7 +27,7 @@ class JobCreate(BaseModel):
     experience_level: Optional[ExperienceLevel] = None
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
-    currency: Optional[str] = "USD"
+    currency: Optional[str] = "NGN"
     is_salary_disclosed: bool = True
     application_deadline: Optional[datetime] = None
     publish_immediately: bool = False
@@ -146,7 +146,7 @@ async def list_my_posted_jobs(
             "experience_level": j.experience_level.value if j.experience_level else "senior",
             "salary_min": j.salary_min,
             "salary_max": j.salary_max,
-            "currency": j.currency or "USD",
+            "currency": j.currency or "NGN",
             "is_salary_disclosed": j.is_salary_disclosed,
             "is_featured": j.is_featured,
             "custom_questions": j.custom_questions or [],

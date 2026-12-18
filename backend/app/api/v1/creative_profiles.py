@@ -26,7 +26,7 @@ class ProfileUpdateRequest(BaseModel):
     hourly_rate_max: Optional[float] = None
     project_rate_min: Optional[float] = None
     project_rate_max: Optional[float] = None
-    currency: Optional[str] = "USD"
+    currency: Optional[str] = "NGN"
     availability: Optional[AvailabilityStatus] = None
     is_public: Optional[bool] = None
     website_url: Optional[str] = None

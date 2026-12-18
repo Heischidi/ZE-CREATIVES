@@ -15,7 +15,6 @@ import {
   MessageSquare,
   Building,
   Building2,
-  DollarSign,
   MapPin,
   Sparkles,
   ChevronDown,
@@ -45,6 +44,18 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { LocationSelector } from "@/components/ui/LocationSelector";
+import {
+  DEFAULT_CURRENCY,
+  SUPPORTED_CURRENCIES,
+  formatCurrencyRange,
+  getCurrencySymbol,
+} from "@/lib/currency";
+import {
+  composeLocationValue,
+  parseLocationValue,
+  type LocationParts,
+} from "@/lib/locations";
 import {
   clientProfileApi,
   jobsApi,
@@ -288,11 +299,16 @@ export default function ClientDashboardPage() {
   const [jobFormArrangement, setJobFormArrangement] = useState("remote");
   const [jobFormType, setJobFormType] = useState("full_time");
   const [jobFormExperience, setJobFormExperience] = useState("senior");
-  const [jobFormLocation, setJobFormLocation] = useState("Remote / New York, NY");
-  const [jobFormCountry, setJobFormCountry] = useState("United States");
-  const [jobFormSalaryMin, setJobFormSalaryMin] = useState("110000");
-  const [jobFormSalaryMax, setJobFormSalaryMax] = useState("145000");
-  const [jobFormCurrency, setJobFormCurrency] = useState("USD");
+  const [jobFormLocation, setJobFormLocation] = useState("Nigeria");
+  const [jobFormCountry, setJobFormCountry] = useState("Nigeria");
+  const [jobLocationParts, setJobLocationParts] = useState<LocationParts>({
+    country: "Nigeria",
+    state: "",
+    address: "",
+  });
+  const [jobFormSalaryMin, setJobFormSalaryMin] = useState("150000");
+  const [jobFormSalaryMax, setJobFormSalaryMax] = useState("300000");
+  const [jobFormCurrency, setJobFormCurrency] = useState(DEFAULT_CURRENCY);
   const [jobFormDescription, setJobFormDescription] = useState("");
   const [jobFormResponsibilities, setJobFormResponsibilities] = useState("");
   const [jobFormRequirements, setJobFormRequirements] = useState("");
@@ -332,6 +348,11 @@ export default function ClientDashboardPage() {
   const [orgWebsite, setOrgWebsite] = useState("");
   const [orgLocation, setOrgLocation] = useState("");
   const [orgCountry, setOrgCountry] = useState("");
+  const [orgLocationParts, setOrgLocationParts] = useState<LocationParts>({
+    country: "",
+    state: "",
+    address: "",
+  });
   const [orgLinkedin, setOrgLinkedin] = useState("");
   const [orgTwitter, setOrgTwitter] = useState("");
   const [orgDescription, setOrgDescription] = useState("");
@@ -398,6 +419,7 @@ export default function ClientDashboardPage() {
         setOrgWebsite(p.website_url || "");
         setOrgLocation(p.location || "");
         setOrgCountry(p.country || "");
+        setOrgLocationParts(parseLocationValue(p.location, p.country));
         setOrgLinkedin(p.linkedin_url || "");
         setOrgTwitter(p.twitter_url || "");
         setOrgDescription(p.description || "");
@@ -572,11 +594,18 @@ export default function ClientDashboardPage() {
     setJobFormArrangement("remote");
     setJobFormType("full_time");
     setJobFormExperience("senior");
-    setJobFormLocation(profile?.location || "Remote / New York, NY");
-    setJobFormCountry(profile?.country || "United States");
-    setJobFormSalaryMin("110000");
-    setJobFormSalaryMax("145000");
-    setJobFormCurrency("USD");
+    const defaultParts =
+      profile?.location || profile?.country
+        ? parseLocationValue(profile?.location, profile?.country)
+        : { country: "Nigeria", state: "", address: "" };
+    setJobLocationParts(defaultParts);
+    setJobFormLocation(
+      composeLocationValue(defaultParts, false) || profile?.location || "Remote"
+    );
+    setJobFormCountry(defaultParts.country || profile?.country || "Nigeria");
+    setJobFormSalaryMin("150000");
+    setJobFormSalaryMax("300000");
+    setJobFormCurrency(DEFAULT_CURRENCY);
     setJobFormDescription("");
     setJobFormResponsibilities("");
     setJobFormRequirements("");
@@ -593,11 +622,13 @@ export default function ClientDashboardPage() {
     setJobFormArrangement(j.work_arrangement || "remote");
     setJobFormType(j.employment_type || "full_time");
     setJobFormExperience(j.experience_level || "senior");
+    const editParts = parseLocationValue(j.location, j.country);
+    setJobLocationParts(editParts);
     setJobFormLocation(j.location || "Remote");
-    setJobFormCountry(j.country || "United States");
+    setJobFormCountry(editParts.country || j.country || "Nigeria");
     setJobFormSalaryMin(j.salary_min ? String(j.salary_min) : "");
     setJobFormSalaryMax(j.salary_max ? String(j.salary_max) : "");
-    setJobFormCurrency(j.currency || "USD");
+    setJobFormCurrency(j.currency || DEFAULT_CURRENCY);
     setJobFormDescription(j.description || "");
     setJobFormResponsibilities(j.responsibilities || "");
     setJobFormRequirements(j.requirements || "");
@@ -620,13 +651,13 @@ export default function ClientDashboardPage() {
       requirements: jobFormRequirements.trim() || null,
       preferred_skills: jobFormSkills.trim() || null,
       location: jobFormLocation.trim() || "Remote",
-      country: jobFormCountry.trim() || "United States",
+      country: jobFormCountry.trim() || "Nigeria",
       work_arrangement: jobFormArrangement,
       employment_type: jobFormType,
       experience_level: jobFormExperience,
       salary_min: jobFormSalaryMin ? Number(jobFormSalaryMin) : null,
       salary_max: jobFormSalaryMax ? Number(jobFormSalaryMax) : null,
-      currency: jobFormCurrency || "USD",
+      currency: jobFormCurrency || DEFAULT_CURRENCY,
       is_salary_disclosed: true,
       custom_questions: jobFormQuestions
         .split("\n")
@@ -651,7 +682,7 @@ export default function ClientDashboardPage() {
         setNotice({
           type: "success",
           text: jobFormPublishNow
-            ? `Published "${jobFormTitle}" to the live Ze: Creatives marketplace.`
+            ? `Published "${jobFormTitle}" to the live Zë Creatives marketplace.`
             : `Saved "${jobFormTitle}" as a draft.`,
         });
       }
@@ -905,17 +936,12 @@ export default function ClientDashboardPage() {
     (orgChecklist.filter((c) => c.done).length / orgChecklist.length) * 100
   );
 
-  const formatSalary = (j: ClientJobItem) => {
-    if (!j.is_salary_disclosed) return "Competitive";
-    const cur = j.currency || "USD";
-    const sym = cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : `${cur} `;
-    if (j.salary_min && j.salary_max) {
-      return `${sym}${j.salary_min.toLocaleString()} – ${sym}${j.salary_max.toLocaleString()}`;
-    }
-    if (j.salary_min) return `From ${sym}${j.salary_min.toLocaleString()}`;
-    if (j.salary_max) return `Up to ${sym}${j.salary_max.toLocaleString()}`;
-    return "Disclosed in Brief";
-  };
+  const formatSalary = (j: ClientJobItem) =>
+    formatCurrencyRange(j.salary_min, j.salary_max, j.currency, {
+      disclosed: j.is_salary_disclosed,
+      fallback:
+        j.is_salary_disclosed === false ? "Competitive" : "Disclosed in Brief",
+    });
 
   const stageBadgeVariant = (status: string) => {
     if (["shortlisted", "offered", "hired"].includes(status)) return "success";
@@ -1426,7 +1452,6 @@ export default function ClientDashboardPage() {
                                   </Badge>
                                 )}
                                 <span className="text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                                  <DollarSign className="w-3 h-3 text-emerald-600" />
                                   {formatSalary(j)}
                                 </span>
                                 <span className="text-xs text-[#77738D] flex items-center gap-1">
@@ -1766,9 +1791,12 @@ export default function ClientDashboardPage() {
                                     </Badge>
                                     {cr?.hourly_rate_min && (
                                       <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
-                                        ${cr.hourly_rate_min}
+                                        {getCurrencySymbol(cr.currency)}
+                                        {Number(cr.hourly_rate_min).toLocaleString()}
                                         {cr.hourly_rate_max
-                                          ? `–$${cr.hourly_rate_max}`
+                                          ? `–${getCurrencySymbol(cr.currency)}${Number(
+                                              cr.hourly_rate_max
+                                            ).toLocaleString()}`
                                           : ""}
                                         /hr
                                       </span>
@@ -1958,10 +1986,14 @@ export default function ClientDashboardPage() {
                                         ? `${cr.years_experience}+ yrs exp`
                                         : "Senior"}
                                       {cr.hourly_rate_min
-                                        ? ` • $${cr.hourly_rate_min}–$${
-                                            cr.hourly_rate_max ||
+                                        ? ` • ${getCurrencySymbol(cr.currency)}${Number(
                                             cr.hourly_rate_min
-                                          }/hr`
+                                          ).toLocaleString()}–${getCurrencySymbol(
+                                            cr.currency
+                                          )}${Number(
+                                            cr.hourly_rate_max ||
+                                              cr.hourly_rate_min
+                                          ).toLocaleString()}/hr`
                                         : ""}
                                     </p>
                                   </div>
@@ -2272,7 +2304,7 @@ export default function ClientDashboardPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-4">
                       <div>
                         <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
                           Company Size
@@ -2289,17 +2321,17 @@ export default function ClientDashboardPage() {
                           <option value="500+">500+ employees</option>
                         </select>
                       </div>
-                      <Input
-                        label="City / HQ Location"
-                        value={orgLocation}
-                        onChange={(e) => setOrgLocation(e.target.value)}
-                        placeholder="e.g. New York, NY"
-                      />
-                      <Input
-                        label="Country"
-                        value={orgCountry}
-                        onChange={(e) => setOrgCountry(e.target.value)}
-                        placeholder="e.g. United States"
+                      <LocationSelector
+                        label="Headquarters Location"
+                        variant="panel"
+                        country={orgLocationParts.country}
+                        state={orgLocationParts.state}
+                        address={orgLocationParts.address}
+                        onChange={(next) => {
+                          setOrgLocationParts(next);
+                          setOrgLocation(composeLocationValue(next, false));
+                          setOrgCountry(next.country);
+                        }}
                       />
                     </div>
 
@@ -2503,35 +2535,35 @@ export default function ClientDashboardPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label="Location"
-                    value={jobFormLocation}
-                    onChange={(e) => setJobFormLocation(e.target.value)}
-                    placeholder="Remote / New York, NY"
-                  />
-                  <Input
-                    label="Country"
-                    value={jobFormCountry}
-                    onChange={(e) => setJobFormCountry(e.target.value)}
-                    placeholder="United States"
-                  />
-                </div>
+                <LocationSelector
+                  label="Job Location"
+                  variant="panel"
+                  country={jobLocationParts.country}
+                  state={jobLocationParts.state}
+                  address={jobLocationParts.address}
+                  onChange={(next) => {
+                    setJobLocationParts(next);
+                    setJobFormLocation(
+                      composeLocationValue(next, false) || "Remote"
+                    );
+                    setJobFormCountry(next.country);
+                  }}
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <Input
-                    label="Compensation Min"
+                    label={`Compensation Min (${getCurrencySymbol(jobFormCurrency)})`}
                     type="number"
                     value={jobFormSalaryMin}
                     onChange={(e) => setJobFormSalaryMin(e.target.value)}
-                    placeholder="110000"
+                    placeholder="150000"
                   />
                   <Input
-                    label="Compensation Max"
+                    label={`Compensation Max (${getCurrencySymbol(jobFormCurrency)})`}
                     type="number"
                     value={jobFormSalaryMax}
                     onChange={(e) => setJobFormSalaryMax(e.target.value)}
-                    placeholder="145000"
+                    placeholder="300000"
                   />
                   <div>
                     <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
@@ -2542,9 +2574,11 @@ export default function ClientDashboardPage() {
                       onChange={(e) => setJobFormCurrency(e.target.value)}
                       className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
-                      <option value="USD">USD ($)</option>
-                      <option value="EUR">EUR (€)</option>
-                      <option value="GBP">GBP (£)</option>
+                      {SUPPORTED_CURRENCIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>

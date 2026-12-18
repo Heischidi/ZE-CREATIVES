@@ -25,7 +25,6 @@ import {
   Bookmark,
   Send,
   Search,
-  DollarSign,
   MapPin,
   FileText,
   Check,
@@ -46,6 +45,18 @@ import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
+import { LocationSelector } from "@/components/ui/LocationSelector";
+import {
+  DEFAULT_CURRENCY,
+  SUPPORTED_CURRENCIES,
+  formatCurrencyRange,
+  getCurrencySymbol,
+} from "@/lib/currency";
+import {
+  composeLocationValue,
+  parseLocationValue,
+  type LocationParts,
+} from "@/lib/locations";
 import {
   creativeProfileApi,
   jobApplicationsApi,
@@ -337,12 +348,17 @@ export default function CreativeDashboardPage() {
   const [bio, setBio] = useState("");
   const [location, setLocation] = useState("");
   const [country, setCountry] = useState("");
+  const [locationParts, setLocationParts] = useState<LocationParts>({
+    country: "",
+    state: "",
+    address: "",
+  });
   const [yearsExp, setYearsExp] = useState("5");
-  const [hourlyMin, setHourlyMin] = useState("85");
-  const [hourlyMax, setHourlyMax] = useState("140");
-  const [projectMin, setProjectMin] = useState("5000");
-  const [projectMax, setProjectMax] = useState("25000");
-  const [currency, setCurrency] = useState("USD");
+  const [hourlyMin, setHourlyMin] = useState("");
+  const [hourlyMax, setHourlyMax] = useState("");
+  const [projectMin, setProjectMin] = useState("");
+  const [projectMax, setProjectMax] = useState("");
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY);
   const [skillsInput, setSkillsInput] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [behanceUrl, setBehanceUrl] = useState("");
@@ -424,6 +440,7 @@ export default function CreativeDashboardPage() {
           setBio(p.bio || "");
           setLocation(p.location || "");
           setCountry(p.country || "");
+          setLocationParts(parseLocationValue(p.location, p.country));
           setYearsExp(
             p.years_experience !== null && p.years_experience !== undefined
               ? String(p.years_experience)
@@ -433,7 +450,7 @@ export default function CreativeDashboardPage() {
           setHourlyMax(p.hourly_rate_max ? String(p.hourly_rate_max) : "");
           setProjectMin(p.project_rate_min ? String(p.project_rate_min) : "");
           setProjectMax(p.project_rate_max ? String(p.project_rate_max) : "");
-          setCurrency(p.currency || "USD");
+          setCurrency(p.currency || DEFAULT_CURRENCY);
           setSkillsInput(
             (p.skills || [])
               .map((s) => s.name)
@@ -827,7 +844,7 @@ export default function CreativeDashboardPage() {
         hourly_rate_max: hourlyMax ? Number(hourlyMax) : null,
         project_rate_min: projectMin ? Number(projectMin) : null,
         project_rate_max: projectMax ? Number(projectMax) : null,
-        currency: currency || "USD",
+        currency: currency || DEFAULT_CURRENCY,
         website_url: websiteUrl.trim() || null,
         behance_url: behanceUrl.trim() || null,
         dribbble_url: dribbbleUrl.trim() || null,
@@ -977,18 +994,13 @@ export default function CreativeDashboardPage() {
   const formatSalary = (
     min?: number | null,
     max?: number | null,
-    cur = "USD",
+    cur = DEFAULT_CURRENCY,
     disclosed = true
-  ) => {
-    if (!disclosed) return "Competitive";
-    const sym =
-      cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : `${cur} `;
-    if (min && max)
-      return `${sym}${min.toLocaleString()} – ${sym}${max.toLocaleString()}`;
-    if (min) return `From ${sym}${min.toLocaleString()}`;
-    if (max) return `Up to ${sym}${max.toLocaleString()}`;
-    return "Disclosed";
-  };
+  ) =>
+    formatCurrencyRange(min, max, cur, {
+      disclosed,
+      fallback: disclosed ? "Disclosed" : "Competitive",
+    });
 
   const stageBadgeVariant = (status: string) => {
     if (["shortlisted", "offered", "hired"].includes(status)) return "success";
@@ -1007,7 +1019,11 @@ export default function CreativeDashboardPage() {
         profile?.years_experience ? ` • ${profile.years_experience}+ yrs exp` : ""
       }${
         profile?.hourly_rate_min
-          ? ` • $${profile.hourly_rate_min}–$${profile.hourly_rate_max || profile.hourly_rate_min}/hr`
+          ? ` • ${getCurrencySymbol(profile?.currency)}${Number(
+              profile.hourly_rate_min
+            ).toLocaleString()}–${getCurrencySymbol(profile?.currency)}${Number(
+              profile.hourly_rate_max || profile.hourly_rate_min
+            ).toLocaleString()}/hr`
           : ""
       }`}
       roleLabel="Verified Creative"
@@ -1661,7 +1677,6 @@ export default function CreativeDashboardPage() {
                                   </Badge>
                                 )}
                                 <span className="text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                                  <DollarSign className="w-3 h-3 text-emerald-600" />
                                   {formatSalary(
                                     j.salary_min,
                                     j.salary_max,
@@ -2191,48 +2206,65 @@ export default function CreativeDashboardPage() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <Input
-                          label="Location (City)"
-                          value={location}
-                          onChange={(e) => setLocation(e.target.value)}
-                          placeholder="London, UK"
-                        />
-                        <Input
-                          label="Country"
-                          value={country}
-                          onChange={(e) => setCountry(e.target.value)}
-                          placeholder="United Kingdom"
-                        />
+                      <LocationSelector
+                        label="Location & Address"
+                        variant="panel"
+                        country={locationParts.country}
+                        state={locationParts.state}
+                        address={locationParts.address}
+                        onChange={(next) => {
+                          setLocationParts(next);
+                          setLocation(composeLocationValue(next, false));
+                          setCountry(next.country);
+                        }}
+                      />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Input
                           label="Years Experience"
                           type="number"
                           value={yearsExp}
                           onChange={(e) => setYearsExp(e.target.value)}
                         />
+                        <div>
+                          <label className="block text-xs font-semibold text-[#171526] uppercase tracking-wider mb-1.5">
+                            Preferred Currency
+                          </label>
+                          <select
+                            value={currency}
+                            onChange={(e) => setCurrency(e.target.value)}
+                            className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none focus:border-[#7952F5]"
+                          >
+                            {SUPPORTED_CURRENCIES.map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <Input
-                          label="Hourly Min ($)"
+                          label={`Hourly Min (${getCurrencySymbol(currency)})`}
                           type="number"
                           value={hourlyMin}
                           onChange={(e) => setHourlyMin(e.target.value)}
                         />
                         <Input
-                          label="Hourly Max ($)"
+                          label={`Hourly Max (${getCurrencySymbol(currency)})`}
                           type="number"
                           value={hourlyMax}
                           onChange={(e) => setHourlyMax(e.target.value)}
                         />
                         <Input
-                          label="Project Min ($)"
+                          label={`Project Min (${getCurrencySymbol(currency)})`}
                           type="number"
                           value={projectMin}
                           onChange={(e) => setProjectMin(e.target.value)}
                         />
                         <Input
-                          label="Project Max ($)"
+                          label={`Project Max (${getCurrencySymbol(currency)})`}
                           type="number"
                           value={projectMax}
                           onChange={(e) => setProjectMax(e.target.value)}

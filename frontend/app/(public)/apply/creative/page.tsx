@@ -26,9 +26,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { LocationSelector } from "@/components/ui/LocationSelector";
 import { creativeApplicationsApi, publicApi } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageUpload";
 import { CREATIVE_INDUSTRY_CATEGORIES } from "@/lib/creativeCategories";
+import { composeLocationValue, type LocationParts } from "@/lib/locations";
 import {
   GoogleAuthButton,
   GoogleProfileInfo,
@@ -102,6 +104,11 @@ export default function CreativeApplicationPage() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [locationParts, setLocationParts] = useState<LocationParts>({
+    country: "",
+    state: "",
+    address: "",
+  });
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [usernameStatus, setUsernameStatus] = useState<{
@@ -683,17 +690,6 @@ export default function CreativeApplicationPage() {
                           placeholder="+234 800 000 0000"
                         />
                         <Input
-                          label="Current Location (Optional)"
-                          value={formData.location}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              location: e.target.value,
-                            })
-                          }
-                          placeholder="City, Country"
-                        />
-                        <Input
                           label="Years of Experience (Optional)"
                           type="number"
                           min={0}
@@ -707,6 +703,22 @@ export default function CreativeApplicationPage() {
                           }
                         />
                       </div>
+
+                      <LocationSelector
+                        label="Current Location"
+                        optional
+                        variant="glass"
+                        country={locationParts.country}
+                        state={locationParts.state}
+                        address={locationParts.address}
+                        onChange={(next) => {
+                          setLocationParts(next);
+                          setFormData((prev) => ({
+                            ...prev,
+                            location: composeLocationValue(next, true),
+                          }));
+                        }}
+                      />
 
                       <div className="p-4 rounded-2xl glass-pill space-y-2">
                         <Input

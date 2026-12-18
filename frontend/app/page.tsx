@@ -223,7 +223,7 @@ export default function HomePage() {
                     type="text"
                     value={locationQuery}
                     onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="Location"
+                    placeholder="Lagos, Abuja, Remote..."
                     className="w-full text-sm text-[#171526] placeholder-[#77738D]/75 bg-transparent outline-none"
                   />
                 </div>

@@ -24,8 +24,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { LocationSelector } from "@/components/ui/LocationSelector";
 import { clientApplicationsApi, publicApi } from "@/lib/api";
 import { compressImageToDataUrl } from "@/lib/imageUpload";
+import { composeLocationValue, type LocationParts } from "@/lib/locations";
 import {
   GoogleAuthButton,
   GoogleProfileInfo,
@@ -76,6 +78,11 @@ export default function ClientApplicationPage() {
     intendedUse: "",
   });
   const [showPassword, setShowPassword] = useState(false);
+  const [locationParts, setLocationParts] = useState<LocationParts>({
+    country: "",
+    state: "",
+    address: "",
+  });
 
   const [formerProjects, setFormerProjects] = useState<FormerProjectDraft[]>([
     { title: "", role: "", link: "", description: "", image_url: "" },
@@ -795,16 +802,20 @@ export default function ClientApplicationPage() {
                         />
                       </div>
 
-                      <Input
-                        label="Headquarters Location (Optional)"
-                        value={formData.location}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            location: e.target.value,
-                          })
-                        }
-                        placeholder="City, Country"
+                      <LocationSelector
+                        label="Headquarters Location"
+                        optional
+                        variant="glass"
+                        country={locationParts.country}
+                        state={locationParts.state}
+                        address={locationParts.address}
+                        onChange={(next) => {
+                          setLocationParts(next);
+                          setFormData((prev) => ({
+                            ...prev,
+                            location: composeLocationValue(next, true),
+                          }));
+                        }}
                       />
                     </motion.div>
                   )}

@@ -4,6 +4,7 @@ import { MapPin, Briefcase, Clock, ArrowRight, Sparkles } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { formatCurrencyRange } from "@/lib/currency";
 
 export interface OpportunityRowJob {
   id: string;
@@ -36,18 +37,10 @@ function formatEnumLabel(val?: string | null) {
 }
 
 function formatSalary(job: OpportunityRowJob) {
-  if (job.is_salary_disclosed === false) return "Competitive";
-  const cur = job.currency || "USD";
-  const sym =
-    cur === "USD" ? "$" : cur === "EUR" ? "€" : cur === "GBP" ? "£" : `${cur} `;
-  if (job.salary_min && job.salary_max) {
-    return `${sym}${Number(job.salary_min).toLocaleString()} – ${sym}${Number(
-      job.salary_max
-    ).toLocaleString()}`;
-  }
-  if (job.salary_min) return `From ${sym}${Number(job.salary_min).toLocaleString()}`;
-  if (job.salary_max) return `Up to ${sym}${Number(job.salary_max).toLocaleString()}`;
-  return "Competitive";
+  return formatCurrencyRange(job.salary_min, job.salary_max, job.currency, {
+    disclosed: job.is_salary_disclosed,
+    fallback: "Competitive",
+  });
 }
 
 export function OpportunityRowCard({ job }: { job: OpportunityRowJob }) {

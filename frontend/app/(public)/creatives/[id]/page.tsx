@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/Button";
 import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import { useAuthStore } from "@/store/auth";
 import { publicApi, messagingApi } from "@/lib/api";
+import { getCurrencySymbol } from "@/lib/currency";
 
 interface ProjectItem {
   id: string;
@@ -126,8 +127,12 @@ export default function CreativeProfileDetailPage() {
           name: `${d.first_name || ""} ${d.last_name || ""}`.trim() || "Creative",
           headline: d.professional_headline || d.headline || "Verified Creative Professional",
           location: d.location || "Remote",
-          hourlyRate: d.hourly_rate ? `$${d.hourly_rate} / hr` : "Contact for Rate",
-          projectRate: d.project_rate_min ? `From $${d.project_rate_min} / project` : "",
+          hourlyRate: d.hourly_rate
+            ? `${getCurrencySymbol(d.currency)}${Number(d.hourly_rate).toLocaleString()} / hr`
+            : "Contact for Rate",
+          projectRate: d.project_rate_min
+            ? `From ${getCurrencySymbol(d.currency)}${Number(d.project_rate_min).toLocaleString()} / project`
+            : "",
           availability: availLabel,
           portfolioWebsite: d.portfolio_url || "",
           behanceUrl: d.behance_url || "",

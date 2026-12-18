@@ -250,7 +250,7 @@ function CreativesDirectoryContent() {
             type="text"
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}
-            placeholder="City or Country"
+            placeholder="e.g. Lagos, Abuja, Nigeria"
             className="w-full pl-9 pr-3 py-2.5 rounded-2xl glass-input text-xs"
           />
         </div>

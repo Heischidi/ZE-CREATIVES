@@ -56,6 +56,7 @@ import {
   publicApi,
   communityApi,
 } from "@/lib/api";
+import { getCurrencySymbol } from "@/lib/currency";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -2282,7 +2283,7 @@ export default function AdminDashboardPage() {
                           <p className="text-[10px] text-[#777386] uppercase font-bold">Rate</p>
                           <p className="text-xs font-extrabold text-[#171526]">
                             {cr.hourly_rate_min
-                              ? `$${cr.hourly_rate_min}–$${cr.hourly_rate_max || cr.hourly_rate_min}/hr`
+                              ? `${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_min).toLocaleString()}–${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_max || cr.hourly_rate_min).toLocaleString()}/hr`
                               : "Custom"}
                           </p>
                         </div>
@@ -2684,8 +2685,10 @@ export default function AdminDashboardPage() {
                           <span>
                             Compensation:{" "}
                             <strong>
-                              ${job.salary_min.toLocaleString()} – $
-                              {(job.salary_max || job.salary_min).toLocaleString()} {job.currency}
+                              {getCurrencySymbol(job.currency)}
+                              {job.salary_min.toLocaleString()} –{" "}
+                              {getCurrencySymbol(job.currency)}
+                              {(job.salary_max || job.salary_min).toLocaleString()} {job.currency || "NGN"}
                             </strong>
                           </span>
                         )}
@@ -3746,7 +3749,7 @@ export default function AdminDashboardPage() {
                   <p className="text-[10px] font-bold uppercase text-[#777386]">Hourly Rate</p>
                   <p className="font-bold text-[#171526]">
                     {selectedCreativeProfile.hourly_rate_min
-                      ? `$${selectedCreativeProfile.hourly_rate_min}–$${selectedCreativeProfile.hourly_rate_max}/hr`
+                      ? `${getCurrencySymbol(selectedCreativeProfile.currency)}${Number(selectedCreativeProfile.hourly_rate_min).toLocaleString()}–${getCurrencySymbol(selectedCreativeProfile.currency)}${Number(selectedCreativeProfile.hourly_rate_max || selectedCreativeProfile.hourly_rate_min).toLocaleString()}/hr`
                       : "Not set"}
                   </p>
                 </div>

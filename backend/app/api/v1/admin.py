@@ -642,7 +642,7 @@ async def admin_list_creatives(db: DBSession, admin: AdminUser):
             "years_experience": p.years_experience if p else None,
             "hourly_rate_min": p.hourly_rate_min if p else None,
             "hourly_rate_max": p.hourly_rate_max if p else None,
-            "currency": p.currency if p else "USD",
+            "currency": p.currency if p else "NGN",
             "availability": p.availability.value if (p and p.availability) else "available",
             "is_public": p.is_public if p else False,
             "onboarding_completed": p.onboarding_completed if p else False,

@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useAuthStore } from "@/store/auth";
 import { jobApplicationsApi, publicApi } from "@/lib/api";
+import { formatCurrencyRange } from "@/lib/currency";
 
 export default function JobDetailPage() {
   const params = useParams();
@@ -80,10 +81,15 @@ export default function JobDetailPage() {
                 .filter(Boolean)
             : [];
 
-        const salaryLabel =
-          d.salary_min && d.salary_max
-            ? `${d.currency || "USD"} $${Number(d.salary_min).toLocaleString()} - $${Number(d.salary_max).toLocaleString()}`
-            : "Competitive Disclosed Rate";
+        const salaryLabel = formatCurrencyRange(
+          d.salary_min,
+          d.salary_max,
+          d.currency,
+          {
+            disclosed: d.is_salary_disclosed,
+            fallback: "Competitive Disclosed Rate",
+          }
+        );
 
         setJob({
           id: d.id,
