@@ -60,6 +60,7 @@ import {
   HorizontalComparisonChart,
   type GrowthTimelinePoint,
 } from "@/components/admin/AdminCharts";
+import { SuperAdminMessagesMonitor } from "@/components/admin/SuperAdminMessagesMonitor";
 import { useAuthStore, getDashboardRoute } from "@/store/auth";
 import {
   adminApi,
@@ -68,6 +69,7 @@ import {
   publicApi,
   communityApi,
   paymentsApi,
+  messagingApi,
 } from "@/lib/api";
 import type { ProjectAgreementData } from "@/components/messaging/ConversationAgreementBar";
 import { getCurrencySymbol } from "@/lib/currency";
@@ -304,6 +306,7 @@ type AdminTab =
   | "creative_vetting"
   | "client_vetting"
   | "agreements_payments"
+  | "messages_monitor"
   | "creatives_roster"
   | "clients_roster"
   | "jobs_moderation"
@@ -355,6 +358,11 @@ const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: "Agreements & Paystack Payments",
     subtitle:
       "Track mutually agreed client-creative deals and disburse separate Work Funds and Main Pay via Paystack.",
+  },
+  messages_monitor: {
+    title: "All Platform Messages",
+    subtitle:
+      "Super Admin oversight across all client-creative conversations and every message sent on Zë.",
   },
   system_brain: {
     title: "Governance & Audit Logs",
@@ -469,6 +477,7 @@ export default function AdminDashboardPage() {
   });
   const [paystackConfigured, setPaystackConfigured] = useState(false);
   const [disbursingKey, setDisbursingKey] = useState<string | null>(null);
+  const [totalSiteMessages, setTotalSiteMessages] = useState(0);
 
   // Filters & search
   const [creativeStatusFilter, setCreativeStatusFilter] = useState<string>("all");
@@ -487,11 +496,11 @@ export default function AdminDashboardPage() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     type:
-      | "user"
-      | "creative_app"
-      | "client_app"
-      | "community_post"
-      | "community_comment";
+    | "user"
+    | "creative_app"
+    | "client_app"
+    | "community_post"
+    | "community_comment";
     id: string;
     postId?: string;
     label: string;
@@ -600,10 +609,20 @@ export default function AdminDashboardPage() {
         if (d.summary) setAgreementsSummary(d.summary);
         setPaystackConfigured(Boolean(d.paystack_configured));
       }
+      if (user?.role === "super_admin") {
+        try {
+          const msgRes = await messagingApi.adminListConversations({ limit: 1 });
+          if (typeof msgRes.data?.summary?.total_messages === "number") {
+            setTotalSiteMessages(msgRes.data.summary.total_messages);
+          }
+        } catch {
+          // Ignore count fetch error gracefully
+        }
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => {
     if (mounted && isAuthenticated && (user?.role === "admin" || user?.role === "super_admin")) {
@@ -703,17 +722,17 @@ export default function AdminDashboardPage() {
         setSelectedCreativeProfile((prev) =>
           prev
             ? {
-                ...prev,
-                is_public: updates.is_public ?? prev.is_public,
-                status:
-                  updates.account_action === "suspend"
-                    ? "suspended"
-                    : updates.account_action === "reactivate"
+              ...prev,
+              is_public: updates.is_public ?? prev.is_public,
+              status:
+                updates.account_action === "suspend"
+                  ? "suspended"
+                  : updates.account_action === "reactivate"
                     ? "active"
                     : updates.account_action === "deactivate"
-                    ? "deactivated"
-                    : prev.status,
-              }
+                      ? "deactivated"
+                      : prev.status,
+            }
             : null
         );
       }
@@ -791,8 +810,8 @@ export default function AdminDashboardPage() {
         deleteTarget.type === "community_post"
           ? `Removed blog post "${deleteTarget.label}".`
           : deleteTarget.type === "community_comment"
-          ? "Removed blog comment."
-          : `Deleted ${deleteTarget.label}.`;
+            ? "Removed blog comment."
+            : `Deleted ${deleteTarget.label}.`;
       notify(
         res.data?.message || fallbackMessage,
         undefined,
@@ -823,17 +842,17 @@ export default function AdminDashboardPage() {
         setSelectedClientProfile((prev) =>
           prev
             ? {
-                ...prev,
-                is_verified: updates.is_verified ?? prev.is_verified,
-                status:
-                  updates.account_action === "suspend"
-                    ? "suspended"
-                    : updates.account_action === "reactivate"
+              ...prev,
+              is_verified: updates.is_verified ?? prev.is_verified,
+              status:
+                updates.account_action === "suspend"
+                  ? "suspended"
+                  : updates.account_action === "reactivate"
                     ? "active"
                     : updates.account_action === "deactivate"
-                    ? "deactivated"
-                    : prev.status,
-              }
+                      ? "deactivated"
+                      : prev.status,
+            }
             : null
         );
       }
@@ -1101,6 +1120,18 @@ export default function AdminDashboardPage() {
       showZeroBadge: true,
       section: "Payments & Agreements",
     },
+    ...(user.role === "super_admin"
+      ? [
+          {
+            id: "messages_monitor",
+            label: "All Messages",
+            icon: MessageSquare,
+            badge: totalSiteMessages,
+            showZeroBadge: true,
+            section: "Payments & Agreements",
+          },
+        ]
+      : []),
     {
       id: "system_brain",
       label: "Governance & Audit Logs",
@@ -1111,13 +1142,12 @@ export default function AdminDashboardPage() {
 
   const actionNoticeBanner = actionNotice ? (
     <div
-      className={`p-4 mb-6 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        actionNotice.type === "error"
-          ? "bg-rose-50 border-rose-200 text-rose-800"
-          : actionNotice.type === "warning"
+      className={`p-4 mb-6 rounded-2xl border text-xs font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${actionNotice.type === "error"
+        ? "bg-rose-50 border-rose-200 text-rose-800"
+        : actionNotice.type === "warning"
           ? "bg-amber-50 border-amber-200 text-amber-900"
           : "bg-emerald-50 border-emerald-200 text-emerald-900"
-      }`}
+        }`}
     >
       <div className="flex items-start sm:items-center gap-2.5">
         <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
@@ -1221,2454 +1251,2454 @@ export default function AdminDashboardPage() {
         }
       >
 
-          {/* ═══════════════════════════════════════════════════════════════════
+        {/* ═══════════════════════════════════════════════════════════════════
               TAB 1: SYSTEM BRAIN & EXECUTIVE OVERVIEW
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "overview" && (
-            <div className="space-y-8">
-              {/* Primary Telemetry Grid */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div
-                  onClick={() => handleTabChange("creative_vetting")}
-                  className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#777386] font-semibold">Pending Creative Vetting</p>
-                    <Sparkles className="w-4 h-4 text-[#7957F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#7957F5] mt-2">{pendingCreativeCount}</p>
-                  <p className="text-[11px] text-[#777386] mt-1">
-                    {creativeApps.length} total creative applications
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => handleTabChange("client_vetting")}
-                  className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#777386] font-semibold">Pending Client Requests</p>
-                    <Building className="w-4 h-4 text-[#7957F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#7957F5] mt-2">{pendingClientCount}</p>
-                  <p className="text-[11px] text-[#777386] mt-1">
-                    {clientApps.length} total client access requests
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => handleTabChange("creatives_roster")}
-                  className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#777386] font-semibold">Vetted Creatives Roster</p>
-                    <Users className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {creativesRoster.length}
-                  </p>
-                  <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                    {publicCreativesCount} visible in public directory
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => handleTabChange("clients_roster")}
-                  className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#777386] font-semibold">Verified Client Studios</p>
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {clientsRoster.length}
-                  </p>
-                  <p className="text-[11px] text-[#777386] mt-1">
-                    {jobsList.length} marketplace jobs posted
-                  </p>
-                </div>
-              </div>
-
-              <GlassCard
-                variant="strong"
-                className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        {activeTab === "overview" && (
+          <div className="space-y-8">
+            {/* Primary Telemetry Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div
+                onClick={() => handleTabChange("creative_vetting")}
+                className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] flex items-center justify-center shrink-0">
-                    <BarChart3 className="w-5 h-5" />
-                  </div>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#777386] font-semibold">Pending Creative Vetting</p>
+                  <Sparkles className="w-4 h-4 text-[#7957F5]" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#7957F5] mt-2">{pendingCreativeCount}</p>
+                <p className="text-[11px] text-[#777386] mt-1">
+                  {creativeApps.length} total creative applications
+                </p>
+              </div>
+
+              <div
+                onClick={() => handleTabChange("client_vetting")}
+                className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#777386] font-semibold">Pending Client Requests</p>
+                  <Building className="w-4 h-4 text-[#7957F5]" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#7957F5] mt-2">{pendingClientCount}</p>
+                <p className="text-[11px] text-[#777386] mt-1">
+                  {clientApps.length} total client access requests
+                </p>
+              </div>
+
+              <div
+                onClick={() => handleTabChange("creatives_roster")}
+                className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#777386] font-semibold">Vetted Creatives Roster</p>
+                  <Users className="w-4 h-4 text-emerald-600" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                  {creativesRoster.length}
+                </p>
+                <p className="text-[11px] text-emerald-600 font-semibold mt-1">
+                  {publicCreativesCount} visible in public directory
+                </p>
+              </div>
+
+              <div
+                onClick={() => handleTabChange("clients_roster")}
+                className="p-5 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm hover:border-[#7957F5] cursor-pointer transition-all"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#777386] font-semibold">Verified Client Studios</p>
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                  {clientsRoster.length}
+                </p>
+                <p className="text-[11px] text-[#777386] mt-1">
+                  {jobsList.length} marketplace jobs posted
+                </p>
+              </div>
+            </div>
+
+            <GlassCard
+              variant="strong"
+              className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#F4F0FF] border border-[#EAE1FF] text-[#7952F5] flex items-center justify-center shrink-0">
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold text-[#171526]">
+                    Acceptance Rate: {stats.acceptance_rate}% • {activeJobsCount} Active Live Jobs
+                  </p>
+                  <p className="text-[11px] text-[#77738D]">
+                    View full vetting funnels, directory visibility metrics, and job breakdowns.
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => handleTabChange("statistics")}
+                className="rounded-full shrink-0"
+              >
+                View Full Platform Statistics →
+              </Button>
+            </GlassCard>
+
+            {/* Priority Vetting Queues Side-by-Side */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Priority Creative Applications */}
+              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
                   <div>
-                    <p className="text-xs font-extrabold text-[#171526]">
-                      Acceptance Rate: {stats.acceptance_rate}% • {activeJobsCount} Active Live Jobs
+                    <h2 className="text-base font-extrabold text-[#171526]">
+                      Priority Creative Screening Queue
+                    </h2>
+                    <p className="text-xs text-[#777386]">
+                      Inspect portfolio proof-of-work before provisioning access
                     </p>
-                    <p className="text-[11px] text-[#77738D]">
-                      View full vetting funnels, directory visibility metrics, and job breakdowns.
-                    </p>
                   </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => handleTabChange("statistics")}
-                  className="rounded-full shrink-0"
-                >
-                  View Full Platform Statistics →
-                </Button>
-              </GlassCard>
-
-              {/* Priority Vetting Queues Side-by-Side */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Priority Creative Applications */}
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Priority Creative Screening Queue
-                      </h2>
-                      <p className="text-xs text-[#777386]">
-                        Inspect portfolio proof-of-work before provisioning access
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleTabChange("creative_vetting")}
-                    >
-                      View All ({creativeApps.length})
-                    </Button>
-                  </div>
-
-                  <div className="space-y-3">
-                    {creativeApps.slice(0, 4).map((app) => (
-                      <div
-                        key={app.id}
-                        className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="text-xs font-bold text-[#171526] truncate">
-                              {app.first_name} {app.last_name}
-                            </p>
-                            <Badge
-                              variant={
-                                app.status === "approved"
-                                  ? "success"
-                                  : app.status === "rejected"
-                                  ? "danger"
-                                  : "warning"
-                              }
-                              size="sm"
-                            >
-                              {app.status.replace("_", " ").toUpperCase()}
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] text-[#7957F5] font-medium truncate mt-0.5">
-                            {app.professional_headline || "Creative Applicant"}
-                          </p>
-                          <p className="text-[11px] text-[#777386] truncate">
-                            {app.email} • {app.location || "Global"}
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setSelectedCreativeApp(app)}
-                          className="rounded-full shrink-0"
-                        >
-                          Screen Dossier
-                        </Button>
-                      </div>
-                    ))}
-                    {creativeApps.length === 0 && (
-                      <p className="text-xs text-[#777386] py-6 text-center">
-                        No creative applications in queue.
-                      </p>
-                    )}
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleTabChange("creative_vetting")}
+                  >
+                    View All ({creativeApps.length})
+                  </Button>
                 </div>
 
-                {/* Priority Client Applications */}
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Priority Client Organisation Requests
-                      </h2>
-                      <p className="text-xs text-[#777386]">
-                        Verify company identity and hiring scope before provisioning workspace
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleTabChange("client_vetting")}
+                <div className="space-y-3">
+                  {creativeApps.slice(0, 4).map((app) => (
+                    <div
+                      key={app.id}
+                      className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
                     >
-                      View All ({clientApps.length})
-                    </Button>
-                  </div>
-
-                  <div className="space-y-3">
-                    {clientApps.slice(0, 4).map((cl) => (
-                      <div
-                        key={cl.id}
-                        className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="text-xs font-bold text-[#171526] truncate">
-                              {cl.organisation_name}
-                            </p>
-                            <Badge
-                              variant={
-                                cl.status === "approved"
-                                  ? "success"
-                                  : cl.status === "rejected"
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-bold text-[#171526] truncate">
+                            {app.first_name} {app.last_name}
+                          </p>
+                          <Badge
+                            variant={
+                              app.status === "approved"
+                                ? "success"
+                                : app.status === "rejected"
                                   ? "danger"
                                   : "warning"
-                              }
-                              size="sm"
-                            >
-                              {cl.status.replace("_", " ").toUpperCase()}
-                            </Badge>
-                          </div>
-                          <p className="text-[11px] text-[#7957F5] font-medium truncate mt-0.5">
-                            {cl.first_name} {cl.last_name} ({cl.industry || "Creative & Tech"})
-                          </p>
-                          <p className="text-[11px] text-[#777386] truncate">
-                            {cl.email} • {cl.company_size || "Studio"}
-                          </p>
+                            }
+                            size="sm"
+                          >
+                            {app.status.replace("_", " ").toUpperCase()}
+                          </Badge>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setSelectedClientApp(cl)}
-                          className="rounded-full shrink-0"
-                        >
-                          Screen Client
-                        </Button>
+                        <p className="text-[11px] text-[#7957F5] font-medium truncate mt-0.5">
+                          {app.professional_headline || "Creative Applicant"}
+                        </p>
+                        <p className="text-[11px] text-[#777386] truncate">
+                          {app.email} • {app.location || "Global"}
+                        </p>
                       </div>
-                    ))}
-                    {clientApps.length === 0 && (
-                      <p className="text-xs text-[#777386] py-6 text-center">
-                        No client access requests in queue.
-                      </p>
-                    )}
-                  </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSelectedCreativeApp(app)}
+                        className="rounded-full shrink-0"
+                      >
+                        Screen Dossier
+                      </Button>
+                    </div>
+                  ))}
+                  {creativeApps.length === 0 && (
+                    <p className="text-xs text-[#777386] py-6 text-center">
+                      No creative applications in queue.
+                    </p>
+                  )}
                 </div>
               </div>
 
-              {/* Quick Access to Vetted Creatives & Clients Pages */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Active Creatives Directory Access
-                      </h2>
-                      <p className="text-xs text-[#777386]">
-                        Inspect creative portfolios, public pages, and directory visibility
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleTabChange("creatives_roster")}
-                    >
-                      Manage Roster →
-                    </Button>
+              {/* Priority Client Applications */}
+              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#171526]">
+                      Priority Client Organisation Requests
+                    </h2>
+                    <p className="text-xs text-[#777386]">
+                      Verify company identity and hiring scope before provisioning workspace
+                    </p>
                   </div>
-                  <div className="space-y-2.5">
-                    {creativesRoster.slice(0, 3).map((cr) => (
-                      <div
-                        key={cr.user_id}
-                        className="p-3.5 rounded-2xl border border-[#EEEAF5] flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-[#171526] truncate">{cr.name}</p>
-                          <p className="text-[11px] text-[#777386] truncate">
-                            {cr.professional_headline || cr.email}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {cr.profile_id && (
-                            <Link
-                              href={`/creatives/${cr.profile_id}`}
-                              className="px-2.5 py-1 rounded-lg bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-semibold text-[#7957F5] hover:border-[#7957F5]"
-                            >
-                              Public Page ↗
-                            </Link>
-                          )}
-                          <button
-                            onClick={() => setSelectedCreativeProfile(cr)}
-                            className="px-2.5 py-1 rounded-lg bg-[#171526] text-white text-[11px] font-semibold"
-                          >
-                            Inspect
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleTabChange("client_vetting")}
+                  >
+                    View All ({clientApps.length})
+                  </Button>
                 </div>
 
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Active Client Workspaces Access
-                      </h2>
-                      <p className="text-xs text-[#777386]">
-                        Inspect client organisations, verification status, and posted jobs
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleTabChange("clients_roster")}
+                <div className="space-y-3">
+                  {clientApps.slice(0, 4).map((cl) => (
+                    <div
+                      key={cl.id}
+                      className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
                     >
-                      Manage Clients →
-                    </Button>
-                  </div>
-                  <div className="space-y-2.5">
-                    {clientsRoster.slice(0, 3).map((cl) => (
-                      <div
-                        key={cl.user_id}
-                        className="p-3.5 rounded-2xl border border-[#EEEAF5] flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="text-xs font-bold text-[#171526] truncate">
-                              {cl.organisation_name}
-                            </p>
-                            {cl.is_verified && (
-                              <ShieldCheck className="w-3.5 h-3.5 text-[#7957F5] shrink-0" />
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#777386] truncate">
-                            {cl.contact_name} • {cl.jobs_count} job(s)
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-bold text-[#171526] truncate">
+                            {cl.organisation_name}
                           </p>
+                          <Badge
+                            variant={
+                              cl.status === "approved"
+                                ? "success"
+                                : cl.status === "rejected"
+                                  ? "danger"
+                                  : "warning"
+                            }
+                            size="sm"
+                          >
+                            {cl.status.replace("_", " ").toUpperCase()}
+                          </Badge>
                         </div>
-                        <button
-                          onClick={() => setSelectedClientProfile(cl)}
-                          className="px-2.5 py-1 rounded-lg bg-[#171526] text-white text-[11px] font-semibold shrink-0"
-                        >
-                          Inspect Workspace
-                        </button>
+                        <p className="text-[11px] text-[#7957F5] font-medium truncate mt-0.5">
+                          {cl.first_name} {cl.last_name} ({cl.industry || "Creative & Tech"})
+                        </p>
+                        <p className="text-[11px] text-[#777386] truncate">
+                          {cl.email} • {cl.company_size || "Studio"}
+                        </p>
                       </div>
-                    ))}
-                  </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSelectedClientApp(cl)}
+                        className="rounded-full shrink-0"
+                      >
+                        Screen Client
+                      </Button>
+                    </div>
+                  ))}
+                  {clientApps.length === 0 && (
+                    <p className="text-xs text-[#777386] py-6 text-center">
+                      No client access requests in queue.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
-          )}
 
-          {/* ═══════════════════════════════════════════════════════════════════
+            {/* Quick Access to Vetted Creatives & Clients Pages */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#171526]">
+                      Active Creatives Directory Access
+                    </h2>
+                    <p className="text-xs text-[#777386]">
+                      Inspect creative portfolios, public pages, and directory visibility
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleTabChange("creatives_roster")}
+                  >
+                    Manage Roster →
+                  </Button>
+                </div>
+                <div className="space-y-2.5">
+                  {creativesRoster.slice(0, 3).map((cr) => (
+                    <div
+                      key={cr.user_id}
+                      className="p-3.5 rounded-2xl border border-[#EEEAF5] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#171526] truncate">{cr.name}</p>
+                        <p className="text-[11px] text-[#777386] truncate">
+                          {cr.professional_headline || cr.email}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {cr.profile_id && (
+                          <Link
+                            href={`/creatives/${cr.profile_id}`}
+                            className="px-2.5 py-1 rounded-lg bg-[#FCFAFF] border border-[#EEEAF5] text-[11px] font-semibold text-[#7957F5] hover:border-[#7957F5]"
+                          >
+                            Public Page ↗
+                          </Link>
+                        )}
+                        <button
+                          onClick={() => setSelectedCreativeProfile(cr)}
+                          className="px-2.5 py-1 rounded-lg bg-[#171526] text-white text-[11px] font-semibold"
+                        >
+                          Inspect
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#171526]">
+                      Active Client Workspaces Access
+                    </h2>
+                    <p className="text-xs text-[#777386]">
+                      Inspect client organisations, verification status, and posted jobs
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleTabChange("clients_roster")}
+                  >
+                    Manage Clients →
+                  </Button>
+                </div>
+                <div className="space-y-2.5">
+                  {clientsRoster.slice(0, 3).map((cl) => (
+                    <div
+                      key={cl.user_id}
+                      className="p-3.5 rounded-2xl border border-[#EEEAF5] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-[#171526] truncate">
+                            {cl.organisation_name}
+                          </p>
+                          {cl.is_verified && (
+                            <ShieldCheck className="w-3.5 h-3.5 text-[#7957F5] shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#777386] truncate">
+                          {cl.contact_name} • {cl.jobs_count} job(s)
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setSelectedClientProfile(cl)}
+                        className="px-2.5 py-1 rounded-lg bg-[#171526] text-white text-[11px] font-semibold shrink-0"
+                      >
+                        Inspect Workspace
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
               TAB 2: PLATFORM STATISTICS & TELEMETRY
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "statistics" && (() => {
-            const growth30d = stats.charts?.growth_30d || [];
-            const growth6m = stats.charts?.growth_6m || [];
-            const stageMap = stats.charts?.job_application_stages || {};
-            const categoryBreakdown = stats.charts?.category_breakdown || [];
-            const blogSummary = stats.charts?.blog_summary || {
-              total_posts: blogPosts.length,
-              total_likes: blogPosts.reduce((s, p) => s + (p.likes_count || 0), 0),
-              total_comments: blogPosts.reduce((s, p) => s + (p.comments_count || 0), 0),
-            };
-            const topJobsByEngagement = [...jobsList]
-              .sort(
-                (a, b) =>
-                  (b.views_count || 0) +
-                  (b.applications_count || 0) * 5 -
-                  ((a.views_count || 0) + (a.applications_count || 0) * 5)
-              )
-              .slice(0, 6);
-            const activeAccountCount = Math.max(
-              0,
-              stats.total_users - stats.invited_accounts - stats.suspended_accounts
-            );
+        {activeTab === "statistics" && (() => {
+          const growth30d = stats.charts?.growth_30d || [];
+          const growth6m = stats.charts?.growth_6m || [];
+          const stageMap = stats.charts?.job_application_stages || {};
+          const categoryBreakdown = stats.charts?.category_breakdown || [];
+          const blogSummary = stats.charts?.blog_summary || {
+            total_posts: blogPosts.length,
+            total_likes: blogPosts.reduce((s, p) => s + (p.likes_count || 0), 0),
+            total_comments: blogPosts.reduce((s, p) => s + (p.comments_count || 0), 0),
+          };
+          const topJobsByEngagement = [...jobsList]
+            .sort(
+              (a, b) =>
+                (b.views_count || 0) +
+                (b.applications_count || 0) * 5 -
+                ((a.views_count || 0) + (a.applications_count || 0) * 5)
+            )
+            .slice(0, 6);
+          const activeAccountCount = Math.max(
+            0,
+            stats.total_users - stats.invited_accounts - stats.suspended_accounts
+          );
 
-            return (
-              <div className="space-y-6">
-                {/* Row 1: 4 Primary KPI Cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                  <GlassCard variant="strong" className="p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-[#77738D] font-semibold">Total Platform Users</p>
-                      <Users className="w-4 h-4 text-[#7952F5]" />
-                    </div>
-                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                      {stats.total_users}
-                    </p>
-                    <p className="text-[11px] text-[#77738D] mt-1">
-                      {stats.total_creatives} creatives • {stats.total_clients} clients • {stats.total_admins} admins
-                    </p>
-                  </GlassCard>
-
-                  <GlassCard variant="strong" className="p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-[#77738D] font-semibold">Curated Acceptance Rate</p>
-                      <Award className="w-4 h-4 text-emerald-600" />
-                    </div>
-                    <p className="text-2xl font-extrabold text-emerald-600 mt-2">
-                      {stats.acceptance_rate}%
-                    </p>
-                    <p className="text-[11px] text-[#77738D] mt-1">
-                      {approvedCreativeApps + approvedClientApps} total approved dossiers
-                    </p>
-                  </GlassCard>
-
-                  <GlassCard variant="strong" className="p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-[#77738D] font-semibold">Active Live Jobs</p>
-                      <Briefcase className="w-4 h-4 text-[#7952F5]" />
-                    </div>
-                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                      {activeJobsCount}
-                    </p>
-                    <p className="text-[11px] text-[#77738D] mt-1">
-                      {jobsList.length} total posted • {featuredJobsCount} featured
-                    </p>
-                  </GlassCard>
-
-                  <GlassCard variant="strong" className="p-5">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-[#77738D] font-semibold">Account Health</p>
-                      <ShieldCheck className="w-4 h-4 text-amber-600" />
-                    </div>
-                    <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                      {stats.invited_accounts}
-                      <span className="text-xs font-bold text-[#77738D] ml-1.5">invited</span>
-                    </p>
-                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                      {stats.suspended_accounts} suspended account(s)
-                    </p>
-                  </GlassCard>
-                </div>
-
-                {/* Row 2: Full-Width Hero Growth Graph */}
-                <GlassCard variant="strong" className="p-6 space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526] flex items-center gap-2">
-                        <BarChart3 className="w-4 h-4 text-[#7952F5]" />
-                        Platform Growth & Marketplace Activity
-                      </h2>
-                      <p className="text-xs text-[#77738D] mt-0.5">
-                        Live registrations, posted opportunities, applications, and The Blog activity from the database.
-                      </p>
-                    </div>
-                    <Badge variant="subtle" size="sm">
-                      Live Telemetry
-                    </Badge>
+          return (
+            <div className="space-y-6">
+              {/* Row 1: 4 Primary KPI Cards */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Total Platform Users</p>
+                    <Users className="w-4 h-4 text-[#7952F5]" />
                   </div>
-                  <GrowthAreaChart daily30={growth30d} monthly6={growth6m} />
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {stats.total_users}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {stats.total_creatives} creatives • {stats.total_clients} clients • {stats.total_admins} admins
+                  </p>
                 </GlassCard>
 
-                {/* Row 3: 2-Column Donut Charts */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <GlassCard variant="strong" className="p-6 space-y-5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#171526]">
-                          Platform User Composition
-                        </h2>
-                        <p className="text-xs text-[#77738D]">
-                          Active accounts split by role across Zë
-                        </p>
-                      </div>
-                      <Users className="w-4 h-4 text-[#7952F5]" />
-                    </div>
-                    <DonutBreakdownChart
-                      centerLabel="Total Users"
-                      centerValue={stats.total_users}
-                      slices={[
-                        { label: "Creatives", value: stats.total_creatives, color: "#7952F5" },
-                        { label: "Clients", value: stats.total_clients, color: "#10B981" },
-                        { label: "Admins", value: stats.total_admins, color: "#171526" },
-                      ]}
-                    />
-                    <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#EAE1FF] text-center text-xs">
-                      <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
-                        <p className="text-base font-extrabold text-emerald-700">{activeAccountCount}</p>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">Active</p>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
-                        <p className="text-base font-extrabold text-amber-700">{stats.invited_accounts}</p>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80">Invited</p>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
-                        <p className="text-base font-extrabold text-rose-700">{stats.suspended_accounts}</p>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-800/80">Suspended</p>
-                      </div>
-                    </div>
-                  </GlassCard>
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Curated Acceptance Rate</p>
+                    <Award className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-emerald-600 mt-2">
+                    {stats.acceptance_rate}%
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {approvedCreativeApps + approvedClientApps} total approved dossiers
+                  </p>
+                </GlassCard>
 
-                  <GlassCard variant="strong" className="p-6 space-y-5">
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Active Live Jobs</p>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {activeJobsCount}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {jobsList.length} total posted • {featuredJobsCount} featured
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Account Health</p>
+                    <ShieldCheck className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {stats.invited_accounts}
+                    <span className="text-xs font-bold text-[#77738D] ml-1.5">invited</span>
+                  </p>
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    {stats.suspended_accounts} suspended account(s)
+                  </p>
+                </GlassCard>
+              </div>
+
+              {/* Row 2: Full-Width Hero Growth Graph */}
+              <GlassCard variant="strong" className="p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#171526] flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-[#7952F5]" />
+                      Platform Growth & Marketplace Activity
+                    </h2>
+                    <p className="text-xs text-[#77738D] mt-0.5">
+                      Live registrations, posted opportunities, applications, and The Blog activity from the database.
+                    </p>
+                  </div>
+                  <Badge variant="subtle" size="sm">
+                    Live Telemetry
+                  </Badge>
+                </div>
+                <GrowthAreaChart daily30={growth30d} monthly6={growth6m} />
+              </GlassCard>
+
+              {/* Row 3: 2-Column Donut Charts */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <GlassCard variant="strong" className="p-6 space-y-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Platform User Composition
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        Active accounts split by role across Zë
+                      </p>
+                    </div>
+                    <Users className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <DonutBreakdownChart
+                    centerLabel="Total Users"
+                    centerValue={stats.total_users}
+                    slices={[
+                      { label: "Creatives", value: stats.total_creatives, color: "#7952F5" },
+                      { label: "Clients", value: stats.total_clients, color: "#10B981" },
+                      { label: "Admins", value: stats.total_admins, color: "#171526" },
+                    ]}
+                  />
+                  <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#EAE1FF] text-center text-xs">
+                    <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                      <p className="text-base font-extrabold text-emerald-700">{activeAccountCount}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800/80">Active</p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                      <p className="text-base font-extrabold text-amber-700">{stats.invited_accounts}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800/80">Invited</p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                      <p className="text-base font-extrabold text-rose-700">{stats.suspended_accounts}</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-rose-800/80">Suspended</p>
+                    </div>
+                  </div>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Jobs Moderation Distribution
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        Status breakdown across {jobsList.length} posted brief(s)
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-[11px] font-extrabold text-[#7952F5]">
+                      ★ {featuredJobsCount} Featured
+                    </span>
+                  </div>
+                  <DonutBreakdownChart
+                    centerLabel="Total Jobs"
+                    centerValue={jobsList.length}
+                    slices={[
+                      { label: "Active", value: activeJobsCount, color: "#10B981" },
+                      { label: "Pending Review", value: pendingJobsCount, color: "#F59E0B" },
+                      { label: "Paused", value: pausedJobsCount, color: "#9B55FF" },
+                      { label: "Closed", value: closedJobsCount, color: "#77738D" },
+                      { label: "Rejected", value: rejectedJobsCount, color: "#F43F5E" },
+                    ]}
+                  />
+                </GlassCard>
+              </div>
+
+              {/* Row 4: 2-Column Pipeline & Hiring Funnel Bar Graphs */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Vetting Pipelines Comparison
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        {creativeApps.length} creative dossier(s) vs {clientApps.length} client request(s)
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleTabChange("creative_vetting")}
+                        className="rounded-full shrink-0 text-[11px]"
+                      >
+                        Creative Vetting
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleTabChange("client_vetting")}
+                        className="rounded-full shrink-0 text-[11px]"
+                      >
+                        Client Vetting
+                      </Button>
+                    </div>
+                  </div>
+
+                  <GroupedBarChart
+                    seriesLegend={[
+                      { name: "Creative Vetting", color: "#7952F5" },
+                      { name: "Client Vetting", color: "#10B981" },
+                    ]}
+                    groups={[
+                      {
+                        label: "Pending / In Review",
+                        values: [
+                          { series: "Creative Vetting", value: pendingCreativeCount, color: "#7952F5" },
+                          { series: "Client Vetting", value: pendingClientCount, color: "#10B981" },
+                        ],
+                      },
+                      {
+                        label: "Approved",
+                        values: [
+                          { series: "Creative Vetting", value: approvedCreativeApps, color: "#7952F5" },
+                          { series: "Client Vetting", value: approvedClientApps, color: "#10B981" },
+                        ],
+                      },
+                      {
+                        label: "Rejected",
+                        values: [
+                          { series: "Creative Vetting", value: rejectedCreativeApps, color: "#7952F5" },
+                          { series: "Client Vetting", value: rejectedClientApps, color: "#10B981" },
+                        ],
+                      },
+                    ]}
+                  />
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Job Application Hiring Funnel
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        {stats.total_applications} total application(s) across hiring stages
+                      </p>
+                    </div>
+                    <Briefcase className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+
+                  <VerticalBarChart
+                    emptyMessage="No job applications submitted yet."
+                    items={[
+                      {
+                        label: "Submitted",
+                        shortLabel: "Subm.",
+                        value: stageMap.submitted || 0,
+                        color: "#7952F5",
+                      },
+                      {
+                        label: "Under Review",
+                        shortLabel: "Review",
+                        value: stageMap.under_review || 0,
+                        color: "#9B55FF",
+                      },
+                      {
+                        label: "Shortlisted",
+                        shortLabel: "Short.",
+                        value: stageMap.shortlisted || 0,
+                        color: "#6366F1",
+                      },
+                      {
+                        label: "Interview",
+                        shortLabel: "Intv.",
+                        value: stageMap.interview || 0,
+                        color: "#F59E0B",
+                      },
+                      {
+                        label: "Offered",
+                        shortLabel: "Offer",
+                        value: stageMap.offered || 0,
+                        color: "#14B8A6",
+                      },
+                      {
+                        label: "Accepted / Hired",
+                        shortLabel: "Hired",
+                        value: stageMap.hired || 0,
+                        color: "#10B981",
+                      },
+                      {
+                        label: "Rejected",
+                        shortLabel: "Rej.",
+                        value: stageMap.rejected || 0,
+                        color: "#F43F5E",
+                      },
+                    ]}
+                  />
+                </GlassCard>
+              </div>
+
+              {/* Row 5: Marketplace Disciplines & Engagement Breakdown */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <GlassCard variant="strong" className="p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#171526]">
+                        Creative Disciplines & Opportunity Demand
+                      </h2>
+                      <p className="text-xs text-[#77738D]">
+                        Vetted creatives vs posted jobs across Zë&apos;s categories
+                      </p>
+                    </div>
+                    <Layers className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <HorizontalComparisonChart
+                    primaryColor="#7952F5"
+                    secondaryColor="#F59E0B"
+                    emptyMessage="Category distribution will appear as creatives select disciplines and clients post jobs."
+                    items={categoryBreakdown.slice(0, 8).map((c) => ({
+                      label: c.name,
+                      primaryValue: c.creatives,
+                      secondaryValue: c.jobs,
+                      primaryLabel: "Creatives",
+                      secondaryLabel: "Jobs",
+                    }))}
+                  />
+                </GlassCard>
+
+                <div className="space-y-6">
+                  <GlassCard variant="strong" className="p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h2 className="text-base font-extrabold text-[#171526]">
-                          Jobs Moderation Distribution
+                          Top Opportunities Engagement
                         </h2>
                         <p className="text-xs text-[#77738D]">
-                          Status breakdown across {jobsList.length} posted brief(s)
+                          Views vs applications for your top-performing briefs
                         </p>
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-[11px] font-extrabold text-[#7952F5]">
-                        ★ {featuredJobsCount} Featured
-                      </span>
-                    </div>
-                    <DonutBreakdownChart
-                      centerLabel="Total Jobs"
-                      centerValue={jobsList.length}
-                      slices={[
-                        { label: "Active", value: activeJobsCount, color: "#10B981" },
-                        { label: "Pending Review", value: pendingJobsCount, color: "#F59E0B" },
-                        { label: "Paused", value: pausedJobsCount, color: "#9B55FF" },
-                        { label: "Closed", value: closedJobsCount, color: "#77738D" },
-                        { label: "Rejected", value: rejectedJobsCount, color: "#F43F5E" },
-                      ]}
-                    />
-                  </GlassCard>
-                </div>
-
-                {/* Row 4: 2-Column Pipeline & Hiring Funnel Bar Graphs */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <GlassCard variant="strong" className="p-6 space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#171526]">
-                          Vetting Pipelines Comparison
-                        </h2>
-                        <p className="text-xs text-[#77738D]">
-                          {creativeApps.length} creative dossier(s) vs {clientApps.length} client request(s)
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleTabChange("creative_vetting")}
-                          className="rounded-full shrink-0 text-[11px]"
-                        >
-                          Creative Vetting
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleTabChange("client_vetting")}
-                          className="rounded-full shrink-0 text-[11px]"
-                        >
-                          Client Vetting
-                        </Button>
-                      </div>
-                    </div>
-
-                    <GroupedBarChart
-                      seriesLegend={[
-                        { name: "Creative Vetting", color: "#7952F5" },
-                        { name: "Client Vetting", color: "#10B981" },
-                      ]}
-                      groups={[
-                        {
-                          label: "Pending / In Review",
-                          values: [
-                            { series: "Creative Vetting", value: pendingCreativeCount, color: "#7952F5" },
-                            { series: "Client Vetting", value: pendingClientCount, color: "#10B981" },
-                          ],
-                        },
-                        {
-                          label: "Approved",
-                          values: [
-                            { series: "Creative Vetting", value: approvedCreativeApps, color: "#7952F5" },
-                            { series: "Client Vetting", value: approvedClientApps, color: "#10B981" },
-                          ],
-                        },
-                        {
-                          label: "Rejected",
-                          values: [
-                            { series: "Creative Vetting", value: rejectedCreativeApps, color: "#7952F5" },
-                            { series: "Client Vetting", value: rejectedClientApps, color: "#10B981" },
-                          ],
-                        },
-                      ]}
-                    />
-                  </GlassCard>
-
-                  <GlassCard variant="strong" className="p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#171526]">
-                          Job Application Hiring Funnel
-                        </h2>
-                        <p className="text-xs text-[#77738D]">
-                          {stats.total_applications} total application(s) across hiring stages
-                        </p>
-                      </div>
-                      <Briefcase className="w-4 h-4 text-[#7952F5]" />
-                    </div>
-
-                    <VerticalBarChart
-                      emptyMessage="No job applications submitted yet."
-                      items={[
-                        {
-                          label: "Submitted",
-                          shortLabel: "Subm.",
-                          value: stageMap.submitted || 0,
-                          color: "#7952F5",
-                        },
-                        {
-                          label: "Under Review",
-                          shortLabel: "Review",
-                          value: stageMap.under_review || 0,
-                          color: "#9B55FF",
-                        },
-                        {
-                          label: "Shortlisted",
-                          shortLabel: "Short.",
-                          value: stageMap.shortlisted || 0,
-                          color: "#6366F1",
-                        },
-                        {
-                          label: "Interview",
-                          shortLabel: "Intv.",
-                          value: stageMap.interview || 0,
-                          color: "#F59E0B",
-                        },
-                        {
-                          label: "Offered",
-                          shortLabel: "Offer",
-                          value: stageMap.offered || 0,
-                          color: "#14B8A6",
-                        },
-                        {
-                          label: "Accepted / Hired",
-                          shortLabel: "Hired",
-                          value: stageMap.hired || 0,
-                          color: "#10B981",
-                        },
-                        {
-                          label: "Rejected",
-                          shortLabel: "Rej.",
-                          value: stageMap.rejected || 0,
-                          color: "#F43F5E",
-                        },
-                      ]}
-                    />
-                  </GlassCard>
-                </div>
-
-                {/* Row 5: Marketplace Disciplines & Engagement Breakdown */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <GlassCard variant="strong" className="p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-base font-extrabold text-[#171526]">
-                          Creative Disciplines & Opportunity Demand
-                        </h2>
-                        <p className="text-xs text-[#77738D]">
-                          Vetted creatives vs posted jobs across Zë&apos;s categories
-                        </p>
-                      </div>
-                      <Layers className="w-4 h-4 text-[#7952F5]" />
+                      <Eye className="w-4 h-4 text-[#7952F5]" />
                     </div>
                     <HorizontalComparisonChart
-                      primaryColor="#7952F5"
-                      secondaryColor="#F59E0B"
-                      emptyMessage="Category distribution will appear as creatives select disciplines and clients post jobs."
-                      items={categoryBreakdown.slice(0, 8).map((c) => ({
-                        label: c.name,
-                        primaryValue: c.creatives,
-                        secondaryValue: c.jobs,
-                        primaryLabel: "Creatives",
-                        secondaryLabel: "Jobs",
+                      primaryColor="#9B55FF"
+                      secondaryColor="#10B981"
+                      emptyMessage="No job opportunities posted yet."
+                      items={topJobsByEngagement.map((j) => ({
+                        label: j.title,
+                        primaryValue: j.views_count || 0,
+                        secondaryValue: j.applications_count || 0,
+                        primaryLabel: "Views",
+                        secondaryLabel: "Applications",
                       }))}
                     />
                   </GlassCard>
 
-                  <div className="space-y-6">
-                    <GlassCard variant="strong" className="p-6 space-y-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <h2 className="text-base font-extrabold text-[#171526]">
-                            Top Opportunities Engagement
-                          </h2>
-                          <p className="text-xs text-[#77738D]">
-                            Views vs applications for your top-performing briefs
-                          </p>
-                        </div>
-                        <Eye className="w-4 h-4 text-[#7952F5]" />
+                  {/* Compact Directory & The Blog Summary Strip */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <GlassCard variant="strong" className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-[#77738D]">Directory</span>
+                        <Users className="w-3.5 h-3.5 text-[#7952F5]" />
                       </div>
-                      <HorizontalComparisonChart
-                        primaryColor="#9B55FF"
-                        secondaryColor="#10B981"
-                        emptyMessage="No job opportunities posted yet."
-                        items={topJobsByEngagement.map((j) => ({
-                          label: j.title,
-                          primaryValue: j.views_count || 0,
-                          secondaryValue: j.applications_count || 0,
-                          primaryLabel: "Views",
-                          secondaryLabel: "Applications",
-                        }))}
-                      />
+                      <p className="text-lg font-extrabold text-[#171526]">
+                        {publicCreativesCount}
+                        <span className="text-xs font-semibold text-[#77738D] ml-1">
+                          / {creativesRoster.length} public
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#77738D]">
+                        {totalPortfolioProjects} projects • {totalProfileViews.toLocaleString()} views
+                      </p>
                     </GlassCard>
 
-                    {/* Compact Directory & The Blog Summary Strip */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <GlassCard variant="strong" className="p-4 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-[#77738D]">Directory</span>
-                          <Users className="w-3.5 h-3.5 text-[#7952F5]" />
-                        </div>
-                        <p className="text-lg font-extrabold text-[#171526]">
-                          {publicCreativesCount}
-                          <span className="text-xs font-semibold text-[#77738D] ml-1">
-                            / {creativesRoster.length} public
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-[#77738D]">
-                          {totalPortfolioProjects} projects • {totalProfileViews.toLocaleString()} views
-                        </p>
-                      </GlassCard>
-
-                      <GlassCard variant="strong" className="p-4 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-[#77738D]">Client Studios</span>
-                          <Building className="w-3.5 h-3.5 text-emerald-600" />
-                        </div>
-                        <p className="text-lg font-extrabold text-[#171526]">
-                          {verifiedClientsCount}
-                          <span className="text-xs font-semibold text-[#77738D] ml-1">
-                            / {clientsRoster.length} verified
-                          </span>
-                        </p>
-                        <p className="text-[11px] text-[#77738D]">
-                          {hiddenCreativesCount} hidden creative(s)
-                        </p>
-                      </GlassCard>
-
-                      <GlassCard variant="strong" className="p-4 space-y-1.5">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-[#77738D]">The Blog</span>
-                          <Heart className="w-3.5 h-3.5 text-pink-500" />
-                        </div>
-                        <p className="text-lg font-extrabold text-[#171526]">
-                          {blogSummary.total_posts}
-                          <span className="text-xs font-semibold text-[#77738D] ml-1">posts</span>
-                        </p>
-                        <p className="text-[11px] text-[#77738D]">
-                          {blogSummary.total_likes} likes • {blogSummary.total_comments} comments
-                        </p>
-                      </GlassCard>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB 2: CREATIVE VETTING & SCREENING QUEUE
-             ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "creative_vetting" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {[
-                    { id: "all", label: "All Applications" },
-                    { id: "pending", label: "Pending Review" },
-                    { id: "under_review", label: "Under Review" },
-                    { id: "more_info_requested", label: "More Info Requested" },
-                    { id: "approved", label: "Approved" },
-                    { id: "rejected", label: "Rejected" },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      onClick={() => setCreativeStatusFilter(st.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                        creativeStatusFilter === st.id
-                          ? "bg-[#7957F5] text-white"
-                          : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5] hover:text-[#171526]"
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="w-full md:w-72">
-                  <Input
-                    placeholder="Search applicant, email, discipline..."
-                    leftIcon={<Search className="w-4 h-4" />}
-                    value={creativeSearch}
-                    onChange={(e) => setCreativeSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {filteredCreativeApps.map((app) => (
-                  <div
-                    key={app.id}
-                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-[#7957F5]/40 transition-all"
-                  >
-                    <div className="flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-base font-extrabold text-[#171526]">
-                          {app.first_name} {app.last_name}
+                    <GlassCard variant="strong" className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-[#77738D]">Client Studios</span>
+                        <Building className="w-3.5 h-3.5 text-emerald-600" />
+                      </div>
+                      <p className="text-lg font-extrabold text-[#171526]">
+                        {verifiedClientsCount}
+                        <span className="text-xs font-semibold text-[#77738D] ml-1">
+                          / {clientsRoster.length} verified
                         </span>
-                        {app.username && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                            @{app.username}
-                          </span>
-                        )}
-                        <span className="text-xs text-[#777386]">({app.email})</span>
-                        <Badge
-                          variant={
-                            app.status === "approved"
-                              ? "success"
-                              : app.status === "rejected"
-                              ? "danger"
-                              : "warning"
-                          }
-                          size="sm"
-                        >
-                          {app.status.replace("_", " ").toUpperCase()}
-                        </Badge>
-                      </div>
-
-                      <p className="text-xs font-bold text-[#7957F5]">
-                        {app.professional_headline || "Multidisciplinary Creative Specialist"}
                       </p>
+                      <p className="text-[11px] text-[#77738D]">
+                        {hiddenCreativesCount} hidden creative(s)
+                      </p>
+                    </GlassCard>
 
-                      {app.bio && (
-                        <p className="text-xs text-[#777386] line-clamp-2 max-w-3xl">{app.bio}</p>
-                      )}
-
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#777386] pt-1">
-                        {app.location && (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#7957F5]" /> {app.location}
-                          </span>
-                        )}
-                        {app.years_experience !== null && app.years_experience !== undefined && (
-                          <span>• <strong>{app.years_experience} yrs</strong> experience</span>
-                        )}
-                        {app.creative_categories?.length > 0 && (
-                          <span>
-                            • Disciplines: <strong>{app.creative_categories.join(", ")}</strong>
-                          </span>
-                        )}
+                    <GlassCard variant="strong" className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-[#77738D]">The Blog</span>
+                        <Heart className="w-3.5 h-3.5 text-pink-500" />
                       </div>
-
-                      {app.skills?.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {app.skills.map((sk) => (
-                            <span
-                              key={sk}
-                              className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526]"
-                            >
-                              {sk}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {app.portfolio_links?.length > 0 && (
-                        <div className="flex flex-wrap gap-3 pt-1">
-                          {app.portfolio_links.map((url, idx) => (
-                            <a
-                              key={idx}
-                              href={url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center text-xs font-bold text-[#7957F5] hover:underline"
-                            >
-                              Portfolio Proof #{idx + 1} <ExternalLink className="w-3 h-3 ml-1" />
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setSelectedCreativeApp(app);
-                          setReviewNotes(app.review_notes || "");
-                          setRejectionReason(app.rejection_reason || "");
-                        }}
-                        className="rounded-full"
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-1.5" />
-                        Open Screening Dossier
-                      </Button>
-                      {["pending", "under_review", "more_info_requested"].includes(app.status) && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => handleReviewCreativeApp(app.id, "approve")}
-                            className="rounded-full"
-                          >
-                            Approve & Invite
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleReviewCreativeApp(app.id, "reject")}
-                            className="rounded-full text-red-600 hover:bg-red-50"
-                          >
-                            Reject
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setDeleteTarget({
-                            type: "creative_app",
-                            id: app.id,
-                            label: `${app.first_name} ${app.last_name}`.trim(),
-                            email: app.email,
-                          })
-                        }
-                        className="rounded-full text-rose-600 hover:bg-rose-50"
-                        title="Delete application"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
-                      </Button>
-                    </div>
+                      <p className="text-lg font-extrabold text-[#171526]">
+                        {blogSummary.total_posts}
+                        <span className="text-xs font-semibold text-[#77738D] ml-1">posts</span>
+                      </p>
+                      <p className="text-[11px] text-[#77738D]">
+                        {blogSummary.total_likes} likes • {blogSummary.total_comments} comments
+                      </p>
+                    </GlassCard>
                   </div>
-                ))}
-
-                {filteredCreativeApps.length === 0 && (
-                  <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                    <p className="text-sm font-bold text-[#171526]">
-                      No creative applications match this filter
-                    </p>
-                    <p className="text-xs text-[#777386] mt-1">
-                      Try switching the status filter to "All Applications" or clearing the search query.
-                    </p>
-                  </div>
-                )}
+                </div>
               </div>
             </div>
-          )}
+          );
+        })()}
 
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB 3: CLIENT VETTING & ACCESS QUEUE
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB 2: CREATIVE VETTING & SCREENING QUEUE
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "client_vetting" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {[
-                    { id: "all", label: "All Client Requests" },
-                    { id: "pending", label: "Pending Review" },
-                    { id: "under_review", label: "Under Review" },
-                    { id: "approved", label: "Approved" },
-                    { id: "rejected", label: "Rejected" },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      onClick={() => setClientStatusFilter(st.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                        clientStatusFilter === st.id
-                          ? "bg-[#7957F5] text-white"
-                          : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5] hover:text-[#171526]"
+        {activeTab === "creative_vetting" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: "all", label: "All Applications" },
+                  { id: "pending", label: "Pending Review" },
+                  { id: "under_review", label: "Under Review" },
+                  { id: "more_info_requested", label: "More Info Requested" },
+                  { id: "approved", label: "Approved" },
+                  { id: "rejected", label: "Rejected" },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => setCreativeStatusFilter(st.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${creativeStatusFilter === st.id
+                      ? "bg-[#7957F5] text-white"
+                      : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5] hover:text-[#171526]"
                       }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="w-full md:w-72">
-                  <Input
-                    placeholder="Search company, contact, industry..."
-                    leftIcon={<Search className="w-4 h-4" />}
-                    value={clientSearch}
-                    onChange={(e) => setClientSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {filteredClientApps.map((cl) => (
-                  <div
-                    key={cl.id}
-                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-[#7957F5]/40 transition-all"
                   >
-                    <div className="flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-base font-extrabold text-[#171526]">
-                          {cl.organisation_name}
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className="w-full md:w-72">
+                <Input
+                  placeholder="Search applicant, email, discipline..."
+                  leftIcon={<Search className="w-4 h-4" />}
+                  value={creativeSearch}
+                  onChange={(e) => setCreativeSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {filteredCreativeApps.map((app) => (
+                <div
+                  key={app.id}
+                  className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-[#7957F5]/40 transition-all"
+                >
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-base font-extrabold text-[#171526]">
+                        {app.first_name} {app.last_name}
+                      </span>
+                      {app.username && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                          @{app.username}
                         </span>
-                        {cl.username && (
-                          <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                            @{cl.username}
-                          </span>
-                        )}
-                        <Badge
-                          variant={
-                            cl.status === "approved"
-                              ? "success"
-                              : cl.status === "rejected"
+                      )}
+                      <span className="text-xs text-[#777386]">({app.email})</span>
+                      <Badge
+                        variant={
+                          app.status === "approved"
+                            ? "success"
+                            : app.status === "rejected"
                               ? "danger"
                               : "warning"
-                          }
-                          size="sm"
-                        >
-                          {cl.status.replace("_", " ").toUpperCase()}
-                        </Badge>
-                      </div>
+                        }
+                        size="sm"
+                      >
+                        {app.status.replace("_", " ").toUpperCase()}
+                      </Badge>
+                    </div>
 
-                      <p className="text-xs text-[#777386]">
-                        Representative: <strong>{cl.first_name} {cl.last_name}</strong> ({cl.email})
-                        {cl.industry ? ` • ${cl.industry}` : ""}
-                        {cl.company_size ? ` • ${cl.company_size}` : ""}
-                        {cl.location ? ` • ${cl.location}` : ""}
-                      </p>
+                    <p className="text-xs font-bold text-[#7957F5]">
+                      {app.professional_headline || "Multidisciplinary Creative Specialist"}
+                    </p>
 
-                      {cl.intended_use && (
-                        <p className="text-xs text-[#171526] bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
-                          &ldquo;{cl.intended_use}&rdquo;
-                        </p>
+                    {app.bio && (
+                      <p className="text-xs text-[#777386] line-clamp-2 max-w-3xl">{app.bio}</p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#777386] pt-1">
+                      {app.location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#7957F5]" /> {app.location}
+                        </span>
                       )}
+                      {app.years_experience !== null && app.years_experience !== undefined && (
+                        <span>• <strong>{app.years_experience} yrs</strong> experience</span>
+                      )}
+                      {app.creative_categories?.length > 0 && (
+                        <span>
+                          • Disciplines: <strong>{app.creative_categories.join(", ")}</strong>
+                        </span>
+                      )}
+                    </div>
 
-                      {cl.website && (
-                        <div>
+                    {app.skills?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {app.skills.map((sk) => (
+                          <span
+                            key={sk}
+                            className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526]"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {app.portfolio_links?.length > 0 && (
+                      <div className="flex flex-wrap gap-3 pt-1">
+                        {app.portfolio_links.map((url, idx) => (
                           <a
-                            href={cl.website}
+                            key={idx}
+                            href={url}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center text-xs font-bold text-[#7957F5] hover:underline"
                           >
-                            Verify Domain & Official Website ({cl.website}){" "}
-                            <ExternalLink className="w-3.5 h-3.5 ml-1" />
+                            Portfolio Proof #{idx + 1} <ExternalLink className="w-3 h-3 ml-1" />
                           </a>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setSelectedClientApp(cl);
-                          setReviewNotes(cl.review_notes || "");
-                          setRejectionReason(cl.rejection_reason || "");
-                        }}
-                        className="rounded-full"
-                      >
-                        <Eye className="w-3.5 h-3.5 mr-1.5" />
-                        Open Client Dossier
-                      </Button>
-                      {["pending", "under_review", "more_info_requested"].includes(cl.status) && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => handleReviewClientApp(cl.id, "approve")}
-                            className="rounded-full"
-                          >
-                            Approve & Provision
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleReviewClientApp(cl.id, "reject")}
-                            className="rounded-full text-red-600 hover:bg-red-50"
-                          >
-                            Reject
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setDeleteTarget({
-                            type: "client_app",
-                            id: cl.id,
-                            label: cl.organisation_name || `${cl.first_name} ${cl.last_name}`.trim(),
-                            email: cl.email,
-                          })
-                        }
-                        className="rounded-full text-rose-600 hover:bg-rose-50"
-                        title="Delete client application"
-                      >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
-                      </Button>
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                ))}
 
-                {filteredClientApps.length === 0 && (
-                  <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                    <p className="text-sm font-bold text-[#171526]">
-                      No client access requests match this filter
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB 4: CREATIVES ROSTER & PROFILE GOVERNANCE
-             ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "creatives_roster" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#171526]">
-                    Vetted Creatives Roster & Profile Governance
-                  </h2>
-                  <p className="text-xs text-[#777386]">
-                    Inspect any creative&apos;s portfolio, public directory page, onboarding status, and account permissions.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-64">
-                    <Input
-                      placeholder="Search creative roster..."
-                      leftIcon={<Search className="w-4 h-4" />}
-                      value={rosterSearch}
-                      onChange={(e) => setRosterSearch(e.target.value)}
-                    />
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => setProvisionModalRole("creative")}
-                    className="rounded-full shrink-0"
-                  >
-                    <UserPlus className="w-3.5 h-3.5 mr-1.5" /> Invite Creative
-                  </Button>
-                </div>
-              </div>
-
-              {/* Mobile 2-Per-Line Verified Creatives Grid (< sm) */}
-              <div className="grid grid-cols-2 gap-2.5 sm:hidden">
-                {filteredCreativesRoster.map((cr) => {
-                  const initials = cr.name
-                    .split(" ")
-                    .map((w) => w[0] || "")
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase();
-                  return (
-                    <button
-                      key={cr.user_id}
-                      type="button"
-                      onClick={() => setSelectedCreativeProfile(cr)}
-                      className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSelectedCreativeApp(app);
+                        setReviewNotes(app.review_notes || "");
+                        setRejectionReason(app.rejection_reason || "");
+                      }}
+                      className="rounded-full"
                     >
-                      <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#7957F5] to-[#9B55FF] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
-                        {initials || "C"}
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                            cr.status === "active"
-                              ? "bg-emerald-500"
-                              : cr.status === "suspended"
-                              ? "bg-rose-500"
-                              : "bg-amber-400"
-                          }`}
-                        />
-                      </div>
-                      <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
-                        {cr.name}
-                      </span>
-                      <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
-                        {cr.username ? `@${cr.username}` : cr.member_id || cr.status}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
-                        {cr.status}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tablet / Desktop Creatives Roster Cards (>= sm) */}
-              <div className="hidden sm:grid sm:grid-cols-2 gap-5">
-                {filteredCreativesRoster.map((cr) => (
-                  <div
-                    key={cr.user_id}
-                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col justify-between gap-5"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-extrabold text-[#171526]">{cr.name}</h3>
-                            {cr.username && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                                @{cr.username}
-                              </span>
-                            )}
-                            {cr.member_id && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
-                                {cr.member_id}
-                              </span>
-                            )}
-                            <Badge
-                              variant={
-                                cr.status === "active"
-                                  ? "success"
-                                  : cr.status === "suspended"
-                                  ? "danger"
-                                  : "warning"
-                              }
-                              size="sm"
-                            >
-                              {cr.status.toUpperCase()}
-                            </Badge>
-                          </div>
-                          <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
-                            {cr.professional_headline || "Vetted Creative Member"}
-                          </p>
-                          <p className="text-xs text-[#777386] mt-0.5">
-                            {cr.email} {cr.location ? `• ${cr.location}` : ""}
-                          </p>
-                        </div>
-
-                        <button
-                          onClick={() =>
-                            handleCreativeGovernance(cr.user_id, { is_public: !cr.is_public })
-                          }
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
-                            cr.is_public
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : "bg-zinc-100 text-zinc-600 border-zinc-200"
-                          }`}
-                        >
-                          {cr.is_public ? "Public in Directory" : "Hidden"}
-                        </button>
-                      </div>
-
-                      {cr.bio && (
-                        <p className="text-xs text-[#777386] line-clamp-2 mt-3">{cr.bio}</p>
-                      )}
-
-                      <div className="grid grid-cols-3 gap-2 mt-4 p-3 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] text-center">
-                        <div>
-                          <p className="text-[10px] text-[#777386] uppercase font-bold">Rate</p>
-                          <p className="text-xs font-extrabold text-[#171526]">
-                            {cr.hourly_rate_min
-                              ? `${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_min).toLocaleString()}–${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_max || cr.hourly_rate_min).toLocaleString()}/hr`
-                              : "Custom"}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-[#777386] uppercase font-bold">Projects</p>
-                          <p className="text-xs font-extrabold text-[#171526]">
-                            {cr.portfolio_projects_count}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] text-[#777386] uppercase font-bold">Job Apps</p>
-                          <p className="text-xs font-extrabold text-[#171526]">
-                            {cr.job_applications_count}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEEAF5]">
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setSelectedCreativeProfile(cr)}
-                          className="rounded-full"
-                        >
-                          <Eye className="w-3.5 h-3.5 mr-1" /> Full Dossier
-                        </Button>
-                        {cr.profile_id && (
-                          <Link
-                            href={`/creatives/${cr.profile_id}`}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
-                          >
-                            Public Page <ExternalLink className="w-3 h-3" />
-                          </Link>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {cr.status === "invitation_sent" && (
-                          <button
-                            onClick={() => handleResendInvitation(cr.user_id)}
-                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold hover:bg-amber-100"
-                          >
-                            Resend Invite
-                          </button>
-                        )}
-                        {cr.status === "active" ? (
-                          <button
-                            onClick={() =>
-                              handleCreativeGovernance(cr.user_id, { account_action: "suspend" })
-                            }
-                            className="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-bold"
-                          >
-                            Suspend
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              handleCreativeGovernance(cr.user_id, { account_action: "reactivate" })
-                            }
-                            className="px-2.5 py-1 rounded-lg text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold"
-                          >
-                            Reactivate
-                          </button>
-                        )}
-                        <button
-                          onClick={() =>
-                            setDeleteTarget({
-                              type: "user",
-                              id: cr.user_id,
-                              label: cr.name,
-                              email: cr.email,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
-                          title="Permanently delete creative account"
-                        >
-                          <Trash2 className="w-3 h-3" /> Delete
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB 5: CLIENTS ROSTER & WORKSPACE GOVERNANCE
-             ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "clients_roster" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#171526]">
-                    Client Organisations & Workspace Governance
-                  </h2>
-                  <p className="text-xs text-[#777386]">
-                    Inspect client organisations, verify studio badges, review their posted jobs, and manage workspace access.
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-64">
-                    <Input
-                      placeholder="Search client studio..."
-                      leftIcon={<Search className="w-4 h-4" />}
-                      value={rosterSearch}
-                      onChange={(e) => setRosterSearch(e.target.value)}
-                    />
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => setProvisionModalRole("client")}
-                    className="rounded-full shrink-0"
-                  >
-                    <Building className="w-3.5 h-3.5 mr-1.5" /> Invite Client
-                  </Button>
-                </div>
-              </div>
-
-              {/* Mobile 2-Per-Line Clients Roster Grid (< sm) */}
-              <div className="grid grid-cols-2 gap-2.5 sm:hidden">
-                {filteredClientsRoster.map((cl) => {
-                  const displayName = cl.organisation_name || cl.contact_name;
-                  const initials = displayName
-                    .split(" ")
-                    .map((w) => w[0] || "")
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase();
-                  return (
-                    <button
-                      key={cl.user_id}
-                      type="button"
-                      onClick={() => setSelectedClientProfile(cl)}
-                      className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
-                    >
-                      <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#171526] to-[#7957F5] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
-                        {initials || "CL"}
-                        <span
-                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                            cl.status === "active"
-                              ? "bg-emerald-500"
-                              : cl.status === "suspended"
-                              ? "bg-rose-500"
-                              : "bg-amber-400"
-                          }`}
-                        />
-                      </div>
-                      <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
-                        {displayName}
-                      </span>
-                      <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
-                        {cl.username ? `@${cl.username}` : cl.member_id || cl.status}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
-                        {cl.status}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tablet / Desktop Clients Roster Cards (>= sm) */}
-              <div className="hidden sm:grid sm:grid-cols-2 gap-5">
-                {filteredClientsRoster.map((cl) => (
-                  <div
-                    key={cl.user_id}
-                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col justify-between gap-5"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-base font-extrabold text-[#171526]">
-                              {cl.organisation_name}
-                            </h3>
-                            {cl.username && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
-                                @{cl.username}
-                              </span>
-                            )}
-                            {cl.member_id && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
-                                {cl.member_id}
-                              </span>
-                            )}
-                            <Badge
-                              variant={
-                                cl.status === "active"
-                                  ? "success"
-                                  : cl.status === "suspended"
-                                  ? "danger"
-                                  : "warning"
-                              }
-                              size="sm"
-                            >
-                              {cl.status.toUpperCase()}
-                            </Badge>
-                          </div>
-                          <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
-                            Contact: {cl.contact_name} ({cl.email})
-                          </p>
-                          <p className="text-xs text-[#777386] mt-0.5">
-                            {cl.industry || "Design & Technology"}{" "}
-                            {cl.company_size ? `• ${cl.company_size}` : ""}{" "}
-                            {cl.location ? `• ${cl.location}` : ""}
-                          </p>
-                        </div>
-
-                        <button
-                          onClick={() =>
-                            handleClientGovernance(cl.user_id, { is_verified: !cl.is_verified })
-                          }
-                          className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
-                            cl.is_verified
-                              ? "bg-[#E9DFFF] text-[#7957F5] border-[#7957F5]/30"
-                              : "bg-zinc-100 text-zinc-600 border-zinc-200"
-                          }`}
-                        >
-                          {cl.is_verified ? "✓ Verified Client" : "Unverified"}
-                        </button>
-                      </div>
-
-                      {cl.description && (
-                        <p className="text-xs text-[#777386] line-clamp-2 mt-3">{cl.description}</p>
-                      )}
-
-                      {/* Client's Posted Jobs Preview */}
-                      <div className="mt-4 p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
-                        <p className="text-[11px] font-bold text-[#171526] mb-2">
-                          Posted Jobs ({cl.jobs_count})
-                        </p>
-                        {cl.jobs.length > 0 ? (
-                          <div className="space-y-1.5">
-                            {cl.jobs.slice(0, 3).map((j) => (
-                              <div
-                                key={j.id}
-                                className="flex items-center justify-between text-xs"
-                              >
-                                <Link
-                                  href={`/jobs/${j.id}`}
-                                  className="font-semibold text-[#7957F5] hover:underline truncate"
-                                >
-                                  {j.title} ↗
-                                </Link>
-                                <span className="text-[11px] text-[#777386] shrink-0">
-                                  {j.status.toUpperCase()} • {j.applications_count} apps
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] text-[#777386]">No jobs posted yet.</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEEAF5]">
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => setSelectedClientProfile(cl)}
-                          className="rounded-full"
-                        >
-                          <Eye className="w-3.5 h-3.5 mr-1" /> Inspect Workspace
-                        </Button>
-                        {cl.website_url && (
-                          <a
-                            href={cl.website_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
-                          >
-                            Website <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {cl.status === "invitation_sent" && (
-                          <button
-                            onClick={() => handleResendInvitation(cl.user_id)}
-                            className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold hover:bg-amber-100"
-                          >
-                            Resend Invite
-                          </button>
-                        )}
-                        {cl.status === "active" ? (
-                          <button
-                            onClick={() =>
-                              handleClientGovernance(cl.user_id, { account_action: "suspend" })
-                            }
-                            className="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-bold"
-                          >
-                            Suspend
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              handleClientGovernance(cl.user_id, { account_action: "reactivate" })
-                            }
-                            className="px-2.5 py-1 rounded-lg text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold"
-                          >
-                            Reactivate
-                          </button>
-                        )}
-                        <button
-                          onClick={() =>
-                            setDeleteTarget({
-                              type: "user",
-                              id: cl.user_id,
-                              label: cl.organisation_name || cl.contact_name,
-                              email: cl.email,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
-                          title="Permanently delete client account"
-                        >
-                          <Trash2 className="w-3 h-3" /> Delete
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB 6: JOBS & MARKETPLACE MODERATION
-             ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "jobs_moderation" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  {[
-                    { id: "all", label: "All Jobs" },
-                    { id: "active", label: "Active" },
-                    { id: "pending_review", label: "Pending Review" },
-                    { id: "paused", label: "Paused" },
-                    { id: "closed", label: "Closed" },
-                    { id: "rejected", label: "Rejected" },
-                  ].map((st) => (
-                    <button
-                      key={st.id}
-                      onClick={() => setJobStatusFilter(st.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-                        jobStatusFilter === st.id
-                          ? "bg-[#7957F5] text-white"
-                          : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-[#777386] font-semibold">
-                  Showing {filteredJobs.length} marketplace job(s)
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                {filteredJobs.map((job) => (
-                  <div
-                    key={job.id}
-                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6"
-                  >
-                    <div className="space-y-1.5 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-base font-extrabold text-[#171526]">{job.title}</span>
-                        <Badge
-                          variant={
-                            job.status === "active"
-                              ? "success"
-                              : job.status === "rejected"
-                              ? "danger"
-                              : "warning"
-                          }
-                          size="sm"
-                        >
-                          {job.status.toUpperCase()}
-                        </Badge>
-                        {job.is_featured && (
-                          <Badge variant="primary" size="sm">
-                            ★ FEATURED
-                          </Badge>
-                        )}
-                      </div>
-                      <p className="text-xs font-semibold text-[#7957F5]">
-                        {job.organisation_name} • {job.category_name} • {job.location || "Remote"}
-                      </p>
-                      <p className="text-xs text-[#777386] line-clamp-2">{job.description}</p>
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#777386] pt-1">
-                        {job.salary_min && (
-                          <span>
-                            Compensation:{" "}
-                            <strong>
-                              {getCurrencySymbol(job.currency)}
-                              {job.salary_min.toLocaleString()} –{" "}
-                              {getCurrencySymbol(job.currency)}
-                              {(job.salary_max || job.salary_min).toLocaleString()} {job.currency || "NGN"}
-                            </strong>
-                          </span>
-                        )}
-                        <span>• {job.applications_count} applicant(s)</span>
-                        <span>• {job.views_count} views</span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Link
-                        href={`/jobs/${job.id}`}
-                        className="px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
-                      >
-                        Public Listing ↗
-                      </Link>
-                      <button
-                        onClick={() =>
-                          handleModerateJob(job.id, { is_featured: !job.is_featured })
-                        }
-                        className="px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#171526] hover:bg-[#FCFAFF]"
-                      >
-                        {job.is_featured ? "Unfeature" : "★ Feature"}
-                      </button>
-                      {job.status !== "active" ? (
+                      <Eye className="w-3.5 h-3.5 mr-1.5" />
+                      Open Screening Dossier
+                    </Button>
+                    {["pending", "under_review", "more_info_requested"].includes(app.status) && (
+                      <>
                         <Button
                           size="sm"
                           variant="primary"
-                          onClick={() => handleModerateJob(job.id, { status: "active" })}
+                          onClick={() => handleReviewCreativeApp(app.id, "approve")}
                           className="rounded-full"
                         >
-                          Approve & Activate
+                          Approve & Invite
                         </Button>
-                      ) : (
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => handleModerateJob(job.id, { status: "paused" })}
-                          className="rounded-full text-amber-700"
+                          onClick={() => handleReviewCreativeApp(app.id, "reject")}
+                          className="rounded-full text-red-600 hover:bg-red-50"
                         >
-                          Pause Listing
+                          Reject
                         </Button>
+                      </>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setDeleteTarget({
+                          type: "creative_app",
+                          id: app.id,
+                          label: `${app.first_name} ${app.last_name}`.trim(),
+                          email: app.email,
+                        })
+                      }
+                      className="rounded-full text-rose-600 hover:bg-rose-50"
+                      title="Delete application"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+
+              {filteredCreativeApps.length === 0 && (
+                <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
+                  <p className="text-sm font-bold text-[#171526]">
+                    No creative applications match this filter
+                  </p>
+                  <p className="text-xs text-[#777386] mt-1">
+                    Try switching the status filter to "All Applications" or clearing the search query.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB 3: CLIENT VETTING & ACCESS QUEUE
+             ═══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "client_vetting" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: "all", label: "All Client Requests" },
+                  { id: "pending", label: "Pending Review" },
+                  { id: "under_review", label: "Under Review" },
+                  { id: "approved", label: "Approved" },
+                  { id: "rejected", label: "Rejected" },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => setClientStatusFilter(st.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${clientStatusFilter === st.id
+                      ? "bg-[#7957F5] text-white"
+                      : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5] hover:text-[#171526]"
+                      }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+              <div className="w-full md:w-72">
+                <Input
+                  placeholder="Search company, contact, industry..."
+                  leftIcon={<Search className="w-4 h-4" />}
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {filteredClientApps.map((cl) => (
+                <div
+                  key={cl.id}
+                  className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6 hover:border-[#7957F5]/40 transition-all"
+                >
+                  <div className="flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="text-base font-extrabold text-[#171526]">
+                        {cl.organisation_name}
+                      </span>
+                      {cl.username && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                          @{cl.username}
+                        </span>
+                      )}
+                      <Badge
+                        variant={
+                          cl.status === "approved"
+                            ? "success"
+                            : cl.status === "rejected"
+                              ? "danger"
+                              : "warning"
+                        }
+                        size="sm"
+                      >
+                        {cl.status.replace("_", " ").toUpperCase()}
+                      </Badge>
+                    </div>
+
+                    <p className="text-xs text-[#777386]">
+                      Representative: <strong>{cl.first_name} {cl.last_name}</strong> ({cl.email})
+                      {cl.industry ? ` • ${cl.industry}` : ""}
+                      {cl.company_size ? ` • ${cl.company_size}` : ""}
+                      {cl.location ? ` • ${cl.location}` : ""}
+                    </p>
+
+                    {cl.intended_use && (
+                      <p className="text-xs text-[#171526] bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
+                        &ldquo;{cl.intended_use}&rdquo;
+                      </p>
+                    )}
+
+                    {cl.website && (
+                      <div>
+                        <a
+                          href={cl.website}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center text-xs font-bold text-[#7957F5] hover:underline"
+                        >
+                          Verify Domain & Official Website ({cl.website}){" "}
+                          <ExternalLink className="w-3.5 h-3.5 ml-1" />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setSelectedClientApp(cl);
+                        setReviewNotes(cl.review_notes || "");
+                        setRejectionReason(cl.rejection_reason || "");
+                      }}
+                      className="rounded-full"
+                    >
+                      <Eye className="w-3.5 h-3.5 mr-1.5" />
+                      Open Client Dossier
+                    </Button>
+                    {["pending", "under_review", "more_info_requested"].includes(cl.status) && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => handleReviewClientApp(cl.id, "approve")}
+                          className="rounded-full"
+                        >
+                          Approve & Provision
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleReviewClientApp(cl.id, "reject")}
+                          className="rounded-full text-red-600 hover:bg-red-50"
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        setDeleteTarget({
+                          type: "client_app",
+                          id: cl.id,
+                          label: cl.organisation_name || `${cl.first_name} ${cl.last_name}`.trim(),
+                          email: cl.email,
+                        })
+                      }
+                      className="rounded-full text-rose-600 hover:bg-rose-50"
+                      title="Delete client application"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+
+              {filteredClientApps.length === 0 && (
+                <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
+                  <p className="text-sm font-bold text-[#171526]">
+                    No client access requests match this filter
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB 4: CREATIVES ROSTER & PROFILE GOVERNANCE
+             ═══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "creatives_roster" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#171526]">
+                  Vetted Creatives Roster & Profile Governance
+                </h2>
+                <p className="text-xs text-[#777386]">
+                  Inspect any creative&apos;s portfolio, public directory page, onboarding status, and account permissions.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-64">
+                  <Input
+                    placeholder="Search creative roster..."
+                    leftIcon={<Search className="w-4 h-4" />}
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => setProvisionModalRole("creative")}
+                  className="rounded-full shrink-0"
+                >
+                  <UserPlus className="w-3.5 h-3.5 mr-1.5" /> Invite Creative
+                </Button>
+              </div>
+            </div>
+
+            {/* Mobile 2-Per-Line Verified Creatives Grid (< sm) */}
+            <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+              {filteredCreativesRoster.map((cr) => {
+                const initials = cr.name
+                  .split(" ")
+                  .map((w) => w[0] || "")
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <button
+                    key={cr.user_id}
+                    type="button"
+                    onClick={() => setSelectedCreativeProfile(cr)}
+                    className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
+                  >
+                    <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#7957F5] to-[#9B55FF] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {initials || "C"}
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${cr.status === "active"
+                          ? "bg-emerald-500"
+                          : cr.status === "suspended"
+                            ? "bg-rose-500"
+                            : "bg-amber-400"
+                          }`}
+                      />
+                    </div>
+                    <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                      {cr.name}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                      {cr.username ? `@${cr.username}` : cr.member_id || cr.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
+                      {cr.status}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tablet / Desktop Creatives Roster Cards (>= sm) */}
+            <div className="hidden sm:grid sm:grid-cols-2 gap-5">
+              {filteredCreativesRoster.map((cr) => (
+                <div
+                  key={cr.user_id}
+                  className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col justify-between gap-5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-extrabold text-[#171526]">{cr.name}</h3>
+                          {cr.username && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                              @{cr.username}
+                            </span>
+                          )}
+                          {cr.member_id && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
+                              {cr.member_id}
+                            </span>
+                          )}
+                          <Badge
+                            variant={
+                              cr.status === "active"
+                                ? "success"
+                                : cr.status === "suspended"
+                                  ? "danger"
+                                  : "warning"
+                            }
+                            size="sm"
+                          >
+                            {cr.status.toUpperCase()}
+                          </Badge>
+                        </div>
+                        <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
+                          {cr.professional_headline || "Vetted Creative Member"}
+                        </p>
+                        <p className="text-xs text-[#777386] mt-0.5">
+                          {cr.email} {cr.location ? `• ${cr.location}` : ""}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() =>
+                          handleCreativeGovernance(cr.user_id, { is_public: !cr.is_public })
+                        }
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${cr.is_public
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                          }`}
+                      >
+                        {cr.is_public ? "Public in Directory" : "Hidden"}
+                      </button>
+                    </div>
+
+                    {cr.bio && (
+                      <p className="text-xs text-[#777386] line-clamp-2 mt-3">{cr.bio}</p>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2 mt-4 p-3 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] text-center">
+                      <div>
+                        <p className="text-[10px] text-[#777386] uppercase font-bold">Rate</p>
+                        <p className="text-xs font-extrabold text-[#171526]">
+                          {cr.hourly_rate_min
+                            ? `${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_min).toLocaleString()}–${getCurrencySymbol(cr.currency)}${Number(cr.hourly_rate_max || cr.hourly_rate_min).toLocaleString()}/hr`
+                            : "Custom"}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-[#777386] uppercase font-bold">Projects</p>
+                        <p className="text-xs font-extrabold text-[#171526]">
+                          {cr.portfolio_projects_count}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-[#777386] uppercase font-bold">Job Apps</p>
+                        <p className="text-xs font-extrabold text-[#171526]">
+                          {cr.job_applications_count}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEEAF5]">
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSelectedCreativeProfile(cr)}
+                        className="rounded-full"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1" /> Full Dossier
+                      </Button>
+                      {cr.profile_id && (
+                        <Link
+                          href={`/creatives/${cr.profile_id}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
+                        >
+                          Public Page <ExternalLink className="w-3 h-3" />
+                        </Link>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {cr.status === "invitation_sent" && (
+                        <button
+                          onClick={() => handleResendInvitation(cr.user_id)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold hover:bg-amber-100"
+                        >
+                          Resend Invite
+                        </button>
+                      )}
+                      {cr.status === "active" ? (
+                        <button
+                          onClick={() =>
+                            handleCreativeGovernance(cr.user_id, { account_action: "suspend" })
+                          }
+                          className="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-bold"
+                        >
+                          Suspend
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            handleCreativeGovernance(cr.user_id, { account_action: "reactivate" })
+                          }
+                          className="px-2.5 py-1 rounded-lg text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold"
+                        >
+                          Reactivate
+                        </button>
+                      )}
+                      <button
+                        onClick={() =>
+                          setDeleteTarget({
+                            type: "user",
+                            id: cr.user_id,
+                            label: cr.name,
+                            email: cr.email,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
+                        title="Permanently delete creative account"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB 5: CLIENTS ROSTER & WORKSPACE GOVERNANCE
+             ═══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "clients_roster" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#171526]">
+                  Client Organisations & Workspace Governance
+                </h2>
+                <p className="text-xs text-[#777386]">
+                  Inspect client organisations, verify studio badges, review their posted jobs, and manage workspace access.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-64">
+                  <Input
+                    placeholder="Search client studio..."
+                    leftIcon={<Search className="w-4 h-4" />}
+                    value={rosterSearch}
+                    onChange={(e) => setRosterSearch(e.target.value)}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => setProvisionModalRole("client")}
+                  className="rounded-full shrink-0"
+                >
+                  <Building className="w-3.5 h-3.5 mr-1.5" /> Invite Client
+                </Button>
+              </div>
+            </div>
+
+            {/* Mobile 2-Per-Line Clients Roster Grid (< sm) */}
+            <div className="grid grid-cols-2 gap-2.5 sm:hidden">
+              {filteredClientsRoster.map((cl) => {
+                const displayName = cl.organisation_name || cl.contact_name;
+                const initials = displayName
+                  .split(" ")
+                  .map((w) => w[0] || "")
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <button
+                    key={cl.user_id}
+                    type="button"
+                    onClick={() => setSelectedClientProfile(cl)}
+                    className="p-3 rounded-2xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col items-center text-center gap-2 active:scale-[0.98] transition-transform"
+                  >
+                    <div className="relative w-11 h-11 rounded-full bg-gradient-to-br from-[#171526] to-[#7957F5] text-white font-extrabold text-sm flex items-center justify-center shrink-0">
+                      {initials || "CL"}
+                      <span
+                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${cl.status === "active"
+                          ? "bg-emerald-500"
+                          : cl.status === "suspended"
+                            ? "bg-rose-500"
+                            : "bg-amber-400"
+                          }`}
+                      />
+                    </div>
+                    <span className="text-xs font-extrabold text-[#171526] leading-tight line-clamp-1 w-full">
+                      {displayName}
+                    </span>
+                    <span className="text-[10.5px] font-semibold text-[#7957F5] leading-tight line-clamp-1 w-full">
+                      {cl.username ? `@${cl.username}` : cl.member_id || cl.status}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#F4F0FF] text-[9px] font-bold uppercase text-[#77738D]">
+                      {cl.status}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Tablet / Desktop Clients Roster Cards (>= sm) */}
+            <div className="hidden sm:grid sm:grid-cols-2 gap-5">
+              {filteredClientsRoster.map((cl) => (
+                <div
+                  key={cl.user_id}
+                  className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col justify-between gap-5"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-base font-extrabold text-[#171526]">
+                            {cl.organisation_name}
+                          </h3>
+                          {cl.username && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7957F5] text-[11px] font-bold">
+                              @{cl.username}
+                            </span>
+                          )}
+                          {cl.member_id && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[#171526] text-[10px] font-mono font-bold">
+                              {cl.member_id}
+                            </span>
+                          )}
+                          <Badge
+                            variant={
+                              cl.status === "active"
+                                ? "success"
+                                : cl.status === "suspended"
+                                  ? "danger"
+                                  : "warning"
+                            }
+                            size="sm"
+                          >
+                            {cl.status.toUpperCase()}
+                          </Badge>
+                        </div>
+                        <p className="text-xs font-semibold text-[#7957F5] mt-0.5">
+                          Contact: {cl.contact_name} ({cl.email})
+                        </p>
+                        <p className="text-xs text-[#777386] mt-0.5">
+                          {cl.industry || "Design & Technology"}{" "}
+                          {cl.company_size ? `• ${cl.company_size}` : ""}{" "}
+                          {cl.location ? `• ${cl.location}` : ""}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={() =>
+                          handleClientGovernance(cl.user_id, { is_verified: !cl.is_verified })
+                        }
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${cl.is_verified
+                          ? "bg-[#E9DFFF] text-[#7957F5] border-[#7957F5]/30"
+                          : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                          }`}
+                      >
+                        {cl.is_verified ? "✓ Verified Client" : "Unverified"}
+                      </button>
+                    </div>
+
+                    {cl.description && (
+                      <p className="text-xs text-[#777386] line-clamp-2 mt-3">{cl.description}</p>
+                    )}
+
+                    {/* Client's Posted Jobs Preview */}
+                    <div className="mt-4 p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5]">
+                      <p className="text-[11px] font-bold text-[#171526] mb-2">
+                        Posted Jobs ({cl.jobs_count})
+                      </p>
+                      {cl.jobs.length > 0 ? (
+                        <div className="space-y-1.5">
+                          {cl.jobs.slice(0, 3).map((j) => (
+                            <div
+                              key={j.id}
+                              className="flex items-center justify-between text-xs"
+                            >
+                              <Link
+                                href={`/jobs/${j.id}`}
+                                className="font-semibold text-[#7957F5] hover:underline truncate"
+                              >
+                                {j.title} ↗
+                              </Link>
+                              <span className="text-[11px] text-[#777386] shrink-0">
+                                {j.status.toUpperCase()} • {j.applications_count} apps
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#777386]">No jobs posted yet.</p>
                       )}
                     </div>
                   </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#EEEAF5]">
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setSelectedClientProfile(cl)}
+                        className="rounded-full"
+                      >
+                        <Eye className="w-3.5 h-3.5 mr-1" /> Inspect Workspace
+                      </Button>
+                      {cl.website_url && (
+                        <a
+                          href={cl.website_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
+                        >
+                          Website <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      {cl.status === "invitation_sent" && (
+                        <button
+                          onClick={() => handleResendInvitation(cl.user_id)}
+                          className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-[11px] font-bold hover:bg-amber-100"
+                        >
+                          Resend Invite
+                        </button>
+                      )}
+                      {cl.status === "active" ? (
+                        <button
+                          onClick={() =>
+                            handleClientGovernance(cl.user_id, { account_action: "suspend" })
+                          }
+                          className="px-2.5 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-bold"
+                        >
+                          Suspend
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            handleClientGovernance(cl.user_id, { account_action: "reactivate" })
+                          }
+                          className="px-2.5 py-1 rounded-lg text-emerald-700 hover:bg-emerald-50 text-[11px] font-bold"
+                        >
+                          Reactivate
+                        </button>
+                      )}
+                      <button
+                        onClick={() =>
+                          setDeleteTarget({
+                            type: "user",
+                            id: cl.user_id,
+                            label: cl.organisation_name || cl.contact_name,
+                            email: cl.email,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-rose-700 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold"
+                        title="Permanently delete client account"
+                      >
+                        <Trash2 className="w-3 h-3" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB 6: JOBS & MARKETPLACE MODERATION
+             ═══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "jobs_moderation" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: "all", label: "All Jobs" },
+                  { id: "active", label: "Active" },
+                  { id: "pending_review", label: "Pending Review" },
+                  { id: "paused", label: "Paused" },
+                  { id: "closed", label: "Closed" },
+                  { id: "rejected", label: "Rejected" },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => setJobStatusFilter(st.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${jobStatusFilter === st.id
+                      ? "bg-[#7957F5] text-white"
+                      : "bg-[#FCFAFF] text-[#777386] border border-[#EEEAF5]"
+                      }`}
+                  >
+                    {st.label}
+                  </button>
                 ))}
               </div>
+              <p className="text-xs text-[#777386] font-semibold">
+                Showing {filteredJobs.length} marketplace job(s)
+              </p>
             </div>
-          )}
 
-          {/* ═══════════════════════════════════════════════════════════════════
+            <div className="space-y-4">
+              {filteredJobs.map((job) => (
+                <div
+                  key={job.id}
+                  className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-extrabold text-[#171526]">{job.title}</span>
+                      <Badge
+                        variant={
+                          job.status === "active"
+                            ? "success"
+                            : job.status === "rejected"
+                              ? "danger"
+                              : "warning"
+                        }
+                        size="sm"
+                      >
+                        {job.status.toUpperCase()}
+                      </Badge>
+                      {job.is_featured && (
+                        <Badge variant="primary" size="sm">
+                          ★ FEATURED
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs font-semibold text-[#7957F5]">
+                      {job.organisation_name} • {job.category_name} • {job.location || "Remote"}
+                    </p>
+                    <p className="text-xs text-[#777386] line-clamp-2">{job.description}</p>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#777386] pt-1">
+                      {job.salary_min && (
+                        <span>
+                          Compensation:{" "}
+                          <strong>
+                            {getCurrencySymbol(job.currency)}
+                            {job.salary_min.toLocaleString()} –{" "}
+                            {getCurrencySymbol(job.currency)}
+                            {(job.salary_max || job.salary_min).toLocaleString()} {job.currency || "NGN"}
+                          </strong>
+                        </span>
+                      )}
+                      <span>• {job.applications_count} applicant(s)</span>
+                      <span>• {job.views_count} views</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7957F5] hover:border-[#7957F5]"
+                    >
+                      Public Listing ↗
+                    </Link>
+                    <button
+                      onClick={() =>
+                        handleModerateJob(job.id, { is_featured: !job.is_featured })
+                      }
+                      className="px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#171526] hover:bg-[#FCFAFF]"
+                    >
+                      {job.is_featured ? "Unfeature" : "★ Feature"}
+                    </button>
+                    {job.status !== "active" ? (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => handleModerateJob(job.id, { status: "active" })}
+                        className="rounded-full"
+                      >
+                        Approve & Activate
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleModerateJob(job.id, { status: "paused" })}
+                        className="rounded-full text-amber-700"
+                      >
+                        Pause Listing
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
               TAB: BLOG & COMMUNITY WRITE-UPS MODERATION
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "blog_moderation" && (
-            <div className="space-y-6">
-              <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-base font-extrabold text-[#171526]">
-                    Community Blog &amp; Write-Ups Moderation
-                  </h2>
-                  <p className="text-xs text-[#777386]">
-                    Inspect posts and comment threads across Explore Write-Ups. Permanently remove any harmful or policy-violating posts or comments from the author&apos;s account.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="w-full sm:w-72">
-                    <Input
-                      placeholder="Search title, content, author, @handle..."
-                      leftIcon={<Search className="w-4 h-4" />}
-                      value={blogSearch}
-                      onChange={(e) => setBlogSearch(e.target.value)}
-                    />
-                  </div>
-                  <Link
-                    href="/jobs?tab=explore"
-                    target="_blank"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] hover:bg-[#EAE1FF]"
-                  >
-                    Open Public Blog <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
+        {activeTab === "blog_moderation" && (
+          <div className="space-y-6">
+            <div className="p-5 rounded-2xl bg-white border border-[#EEEAF5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#171526]">
+                  Community Blog &amp; Write-Ups Moderation
+                </h2>
+                <p className="text-xs text-[#777386]">
+                  Inspect posts and comment threads across Explore Write-Ups. Permanently remove any harmful or policy-violating posts or comments from the author&apos;s account.
+                </p>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="w-full sm:w-72">
+                  <Input
+                    placeholder="Search title, content, author, @handle..."
+                    leftIcon={<Search className="w-4 h-4" />}
+                    value={blogSearch}
+                    onChange={(e) => setBlogSearch(e.target.value)}
+                  />
+                </div>
+                <Link
+                  href="/jobs?tab=explore"
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] hover:bg-[#EAE1FF]"
+                >
+                  Open Public Blog <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
 
-              <div className="space-y-4">
-                {filteredBlogPosts.map((post) => {
-                  const commentsOpen = expandedBlogCommentsId === post.id;
-                  const postComments = blogCommentsMap[post.id] || [];
-                  return (
-                    <div
-                      key={post.id}
-                      className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4"
-                    >
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                        <div className="space-y-2 flex-1 min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Badge variant="primary" size="sm">
-                              {post.topic}
-                            </Badge>
-                            <span className="text-xs font-bold text-[#171526]">
-                              {post.author_name}
+            <div className="space-y-4">
+              {filteredBlogPosts.map((post) => {
+                const commentsOpen = expandedBlogCommentsId === post.id;
+                const postComments = blogCommentsMap[post.id] || [];
+                return (
+                  <div
+                    key={post.id}
+                    className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4"
+                  >
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="space-y-2 flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="primary" size="sm">
+                            {post.topic}
+                          </Badge>
+                          <span className="text-xs font-bold text-[#171526]">
+                            {post.author_name}
+                          </span>
+                          {post.author_handle && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7952F5] text-[11px] font-bold">
+                              @{post.author_handle}
                             </span>
-                            {post.author_handle && (
-                              <span className="px-2 py-0.5 rounded-full bg-[#E9DFFF] text-[#7952F5] text-[11px] font-bold">
-                                @{post.author_handle}
-                              </span>
-                            )}
-                            <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-bold text-[#77738D] uppercase">
-                              {post.author_role.replace("_", " ")}
-                            </span>
-                            {post.created_at && (
-                              <span className="text-[11px] text-[#77738D]">
-                                • {new Date(post.created_at).toLocaleString()}
-                              </span>
-                            )}
-                          </div>
-
-                          <h3 className="text-base font-extrabold text-[#171526]">
-                            {post.title}
-                          </h3>
-                          {post.subtitle && (
-                            <p className="text-xs italic text-[#77738D]">
-                              {post.subtitle}
-                            </p>
                           )}
-                          <p className="text-xs text-[#171526]/85 leading-relaxed line-clamp-4 whitespace-pre-line bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
-                            {post.body}
-                          </p>
-
-                          <div className="flex flex-wrap items-center gap-4 text-xs text-[#77738D] pt-1">
-                            <span className="inline-flex items-center gap-1">
-                              <Heart className="w-3.5 h-3.5 text-[#7952F5]" />
-                              <strong>{post.likes_count}</strong> Likes
+                          <span className="px-2 py-0.5 rounded-full bg-[#FCFAFF] border border-[#EEEAF5] text-[10px] font-bold text-[#77738D] uppercase">
+                            {post.author_role.replace("_", " ")}
+                          </span>
+                          {post.created_at && (
+                            <span className="text-[11px] text-[#77738D]">
+                              • {new Date(post.created_at).toLocaleString()}
                             </span>
-                            <span className="inline-flex items-center gap-1">
-                              <MessageSquare className="w-3.5 h-3.5 text-[#7952F5]" />
-                              <strong>{post.comments_count}</strong> Comments
-                            </span>
-                            <span>• {post.read_time_minutes} min read</span>
-                          </div>
+                          )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <Link
-                            href={`/jobs?tab=explore&post=${post.id}`}
-                            target="_blank"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7952F5] hover:border-[#7952F5]"
-                          >
-                            View on Feed <ExternalLink className="w-3 h-3" />
-                          </Link>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => handleToggleAdminBlogComments(post.id)}
-                            className="rounded-full"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
-                            {commentsOpen
-                              ? "Hide Comments"
-                              : `Comments (${post.comments_count})`}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              setDeleteTarget({
-                                type: "community_post",
-                                id: post.id,
-                                label: post.title,
-                                email: `${post.author_name}${
-                                  post.author_handle ? ` (@${post.author_handle})` : ""
-                                }`,
-                              })
-                            }
-                            className="rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete Post
-                          </Button>
+                        <h3 className="text-base font-extrabold text-[#171526]">
+                          {post.title}
+                        </h3>
+                        {post.subtitle && (
+                          <p className="text-xs italic text-[#77738D]">
+                            {post.subtitle}
+                          </p>
+                        )}
+                        <p className="text-xs text-[#171526]/85 leading-relaxed line-clamp-4 whitespace-pre-line bg-[#FCFAFF] p-3.5 rounded-2xl border border-[#EEEAF5]">
+                          {post.body}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-4 text-xs text-[#77738D] pt-1">
+                          <span className="inline-flex items-center gap-1">
+                            <Heart className="w-3.5 h-3.5 text-[#7952F5]" />
+                            <strong>{post.likes_count}</strong> Likes
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MessageSquare className="w-3.5 h-3.5 text-[#7952F5]" />
+                            <strong>{post.comments_count}</strong> Comments
+                          </span>
+                          <span>• {post.read_time_minutes} min read</span>
                         </div>
                       </div>
 
-                      {commentsOpen && (
-                        <div className="pt-4 border-t border-[#EEEAF5] space-y-2.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#77738D]">
-                            Comment Thread Moderation
-                          </p>
-                          {loadingBlogCommentsId === post.id ? (
-                            <p className="text-xs text-[#77738D]">Loading comments...</p>
-                          ) : postComments.length === 0 ? (
-                            <p className="text-xs text-[#77738D]">
-                              No comments on this write-up.
-                            </p>
-                          ) : (
-                            <div className="space-y-2">
-                              {postComments.map((comment) => (
-                                <div
-                                  key={comment.id}
-                                  className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start justify-between gap-3"
-                                >
-                                  <div className="min-w-0 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                                      <span className="font-bold text-[#171526]">
-                                        {comment.author_name}
-                                      </span>
-                                      {comment.author_handle && (
-                                        <span className="text-[11px] font-semibold text-[#7952F5]">
-                                          @{comment.author_handle}
-                                        </span>
-                                      )}
-                                      {comment.created_at && (
-                                        <span className="text-[10px] text-[#77738D]">
-                                          {new Date(comment.created_at).toLocaleString()}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-xs text-[#171526]/90 whitespace-pre-line">
-                                      {comment.content}
-                                    </p>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setDeleteTarget({
-                                        type: "community_comment",
-                                        id: comment.id,
-                                        postId: post.id,
-                                        label: `Comment by ${comment.author_name}`,
-                                        email:
-                                          comment.content.length > 60
-                                            ? `${comment.content.slice(0, 60)}...`
-                                            : comment.content,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold shrink-0"
-                                  >
-                                    <Trash2 className="w-3 h-3" /> Delete Comment
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                          href={`/jobs?tab=explore&post=${post.id}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#EEEAF5] text-xs font-bold text-[#7952F5] hover:border-[#7952F5]"
+                        >
+                          View on Feed <ExternalLink className="w-3 h-3" />
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleToggleAdminBlogComments(post.id)}
+                          className="rounded-full"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+                          {commentsOpen
+                            ? "Hide Comments"
+                            : `Comments (${post.comments_count})`}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setDeleteTarget({
+                              type: "community_post",
+                              id: post.id,
+                              label: post.title,
+                              email: `${post.author_name}${post.author_handle ? ` (@${post.author_handle})` : ""
+                                }`,
+                            })
+                          }
+                          className="rounded-full bg-rose-50 text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete Post
+                        </Button>
+                      </div>
                     </div>
-                  );
-                })}
 
-                {filteredBlogPosts.length === 0 && (
-                  <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
-                    <p className="text-sm font-bold text-[#171526]">
-                      No blog write-ups match this search
-                    </p>
-                    <p className="text-xs text-[#77738D] mt-1">
-                      Try clearing your search filter or open the public Explore Write-Ups feed.
-                    </p>
+                    {commentsOpen && (
+                      <div className="pt-4 border-t border-[#EEEAF5] space-y-2.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#77738D]">
+                          Comment Thread Moderation
+                        </p>
+                        {loadingBlogCommentsId === post.id ? (
+                          <p className="text-xs text-[#77738D]">Loading comments...</p>
+                        ) : postComments.length === 0 ? (
+                          <p className="text-xs text-[#77738D]">
+                            No comments on this write-up.
+                          </p>
+                        ) : (
+                          <div className="space-y-2">
+                            {postComments.map((comment) => (
+                              <div
+                                key={comment.id}
+                                className="p-3.5 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-start justify-between gap-3"
+                              >
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                                    <span className="font-bold text-[#171526]">
+                                      {comment.author_name}
+                                    </span>
+                                    {comment.author_handle && (
+                                      <span className="text-[11px] font-semibold text-[#7952F5]">
+                                        @{comment.author_handle}
+                                      </span>
+                                    )}
+                                    {comment.created_at && (
+                                      <span className="text-[10px] text-[#77738D]">
+                                        {new Date(comment.created_at).toLocaleString()}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-[#171526]/90 whitespace-pre-line">
+                                    {comment.content}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteTarget({
+                                      type: "community_comment",
+                                      id: comment.id,
+                                      postId: post.id,
+                                      label: `Comment by ${comment.author_name}`,
+                                      email:
+                                        comment.content.length > 60
+                                          ? `${comment.content.slice(0, 60)}...`
+                                          : comment.content,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" /> Delete Comment
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
-          )}
+                );
+              })}
 
-          {/* ═══════════════════════════════════════════════════════════════════
-              TAB: AGREEMENTS & TWO-STREAM PAYSTACK PAYMENTS
-             ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "agreements_payments" && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Total Agreements</p>
-                    <Handshake className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
-                    {agreementsSummary.total}
+              {filteredBlogPosts.length === 0 && (
+                <div className="p-12 rounded-3xl bg-white border border-[#EEEAF5] text-center">
+                  <p className="text-sm font-bold text-[#171526]">
+                    No blog write-ups match this search
                   </p>
-                  <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                    {agreementsSummary.mutually_agreed} mutually agreed
+                  <p className="text-xs text-[#77738D] mt-1">
+                    Try clearing your search filter or open the public Explore Write-Ups feed.
                   </p>
-                </GlassCard>
-
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Pending Disbursement</p>
-                    <CreditCard className="w-4 h-4 text-amber-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-amber-700 mt-2">
-                    {agreementsSummary.pending_disbursement}
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    Paid streams ready to send
-                  </p>
-                </GlassCard>
-
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Work Funds Volume</p>
-                    <Wallet className="w-4 h-4 text-[#7952F5]" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-[#7952F5] mt-2">
-                    ₦{Number(agreementsSummary.work_funds_volume || 0).toLocaleString()}
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    Direct project funding
-                  </p>
-                </GlassCard>
-
-                <GlassCard variant="strong" className="p-5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs text-[#77738D] font-semibold">Main Pay Volume</p>
-                    <Banknote className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <p className="text-2xl font-extrabold text-emerald-700 mt-2">
-                    ₦{Number(agreementsSummary.main_pay_volume || 0).toLocaleString()}
-                  </p>
-                  <p className="text-[11px] text-[#77738D] mt-1">
-                    {paystackConfigured ? "Paystack Connected" : "Add Paystack Keys in Render"}
-                  </p>
-                </GlassCard>
-              </div>
-
-              {!paystackConfigured && (
-                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-extrabold">Paystack Keys Not Configured Yet</p>
-                    <p className="mt-0.5">
-                      Add <code className="font-bold">PAYSTACK_SECRET_KEY</code> and{" "}
-                      <code className="font-bold">PAYSTACK_PUBLIC_KEY</code> in Render environment variables to enable live Paystack checkout and transfers. Manual disbursement tracking works immediately.
-                    </p>
-                  </div>
                 </div>
               )}
+            </div>
+          </div>
+        )}
 
-              {agreementsList.length === 0 ? (
-                <GlassCard variant="strong" className="p-12 text-center">
-                  <Handshake className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
-                  <h3 className="text-base font-extrabold text-[#171526]">
-                    No client-creative agreements yet
-                  </h3>
-                  <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1">
-                    Whenever a client and creative both press &ldquo;Agreed&rdquo; at the top of their chat thread, their deal and payment streams appear here automatically.
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB: AGREEMENTS & TWO-STREAM PAYSTACK PAYMENTS
+             ═══════════════════════════════════════════════════════════════════ */}
+        {activeTab === "agreements_payments" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <GlassCard variant="strong" className="p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#77738D] font-semibold">Total Agreements</p>
+                  <Handshake className="w-4 h-4 text-[#7952F5]" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                  {agreementsSummary.total}
+                </p>
+                <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                  {agreementsSummary.mutually_agreed} mutually agreed
+                </p>
+              </GlassCard>
+
+              <GlassCard variant="strong" className="p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#77738D] font-semibold">Pending Disbursement</p>
+                  <CreditCard className="w-4 h-4 text-amber-600" />
+                </div>
+                <p className="text-2xl font-extrabold text-amber-700 mt-2">
+                  {agreementsSummary.pending_disbursement}
+                </p>
+                <p className="text-[11px] text-[#77738D] mt-1">
+                  Paid streams ready to send
+                </p>
+              </GlassCard>
+
+              <GlassCard variant="strong" className="p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#77738D] font-semibold">Work Funds Volume</p>
+                  <Wallet className="w-4 h-4 text-[#7952F5]" />
+                </div>
+                <p className="text-2xl font-extrabold text-[#7952F5] mt-2">
+                  ₦{Number(agreementsSummary.work_funds_volume || 0).toLocaleString()}
+                </p>
+                <p className="text-[11px] text-[#77738D] mt-1">
+                  Direct project funding
+                </p>
+              </GlassCard>
+
+              <GlassCard variant="strong" className="p-5">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-[#77738D] font-semibold">Main Pay Volume</p>
+                  <Banknote className="w-4 h-4 text-emerald-600" />
+                </div>
+                <p className="text-2xl font-extrabold text-emerald-700 mt-2">
+                  ₦{Number(agreementsSummary.main_pay_volume || 0).toLocaleString()}
+                </p>
+                <p className="text-[11px] text-[#77738D] mt-1">
+                  {paystackConfigured ? "Paystack Connected" : "Add Paystack Keys in Render"}
+                </p>
+              </GlassCard>
+            </div>
+
+            {!paystackConfigured && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-extrabold">Paystack Keys Not Configured Yet</p>
+                  <p className="mt-0.5">
+                    Add <code className="font-bold">PAYSTACK_SECRET_KEY</code> and{" "}
+                    <code className="font-bold">PAYSTACK_PUBLIC_KEY</code> in Render environment variables to enable live Paystack checkout and transfers. Manual disbursement tracking works immediately.
                   </p>
-                </GlassCard>
-              ) : (
-                <div className="space-y-4">
-                  {agreementsList.map((ag) => {
-                    const wfKeyPs = `${ag.id}:work_funds:paystack`;
-                    const wfKeyMn = `${ag.id}:work_funds:manual`;
-                    const mpKeyPs = `${ag.id}:main_pay:paystack`;
-                    const mpKeyMn = `${ag.id}:main_pay:manual`;
+                </div>
+              </div>
+            )}
 
-                    const handleDisburse = async (
-                      payment_type: "work_funds" | "main_pay",
-                      mode: "paystack" | "manual"
-                    ) => {
-                      const k = `${ag.id}:${payment_type}:${mode}`;
-                      setDisbursingKey(k);
-                      try {
-                        const res = await paymentsApi.adminDisburseAgreement(ag.id, {
-                          payment_type,
-                          mode,
-                        });
-                        notify(res.data?.message || "Payment disbursed.", undefined, "success");
-                        await fetchAllAdminData();
-                      } catch (err: any) {
-                        notify(
-                          err?.response?.data?.detail || "Could not disburse payment.",
-                          undefined,
-                          "warning"
-                        );
-                      } finally {
-                        setDisbursingKey(null);
-                      }
-                    };
+            {agreementsList.length === 0 ? (
+              <GlassCard variant="strong" className="p-12 text-center">
+                <Handshake className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
+                <h3 className="text-base font-extrabold text-[#171526]">
+                  No client-creative agreements yet
+                </h3>
+                <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1">
+                  Whenever a client and creative both press &ldquo;Agreed&rdquo; at the top of their chat thread, their deal and payment streams appear here automatically.
+                </p>
+              </GlassCard>
+            ) : (
+              <div className="space-y-4">
+                {agreementsList.map((ag) => {
+                  const wfKeyPs = `${ag.id}:work_funds:paystack`;
+                  const wfKeyMn = `${ag.id}:work_funds:manual`;
+                  const mpKeyPs = `${ag.id}:main_pay:paystack`;
+                  const mpKeyMn = `${ag.id}:main_pay:manual`;
 
-                    const handleComplete = async () => {
-                      setDisbursingKey(`${ag.id}:complete`);
-                      try {
-                        const res = await paymentsApi.adminCompleteAgreement(ag.id);
-                        notify(res.data?.message || "Agreement marked completed.", undefined, "success");
-                        await fetchAllAdminData();
-                      } catch (err: any) {
-                        notify(
-                          err?.response?.data?.detail || "Could not mark agreement completed.",
-                          undefined,
-                          "warning"
-                        );
-                      } finally {
-                        setDisbursingKey(null);
-                      }
-                    };
+                  const handleDisburse = async (
+                    payment_type: "work_funds" | "main_pay",
+                    mode: "paystack" | "manual"
+                  ) => {
+                    const k = `${ag.id}:${payment_type}:${mode}`;
+                    setDisbursingKey(k);
+                    try {
+                      const res = await paymentsApi.adminDisburseAgreement(ag.id, {
+                        payment_type,
+                        mode,
+                      });
+                      notify(res.data?.message || "Payment disbursed.", undefined, "success");
+                      await fetchAllAdminData();
+                    } catch (err: any) {
+                      notify(
+                        err?.response?.data?.detail || "Could not disburse payment.",
+                        undefined,
+                        "warning"
+                      );
+                    } finally {
+                      setDisbursingKey(null);
+                    }
+                  };
 
-                    return (
-                      <GlassCard key={ag.id} variant="strong" className="p-6 space-y-4">
-                        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-base font-extrabold text-[#171526]">
-                                {ag.title}
-                              </h3>
-                              <Badge
-                                variant={
-                                  ag.status === "completed" || ag.status === "mutually_agreed"
-                                    ? "success"
-                                    : ag.status === "in_progress"
+                  const handleComplete = async () => {
+                    setDisbursingKey(`${ag.id}:complete`);
+                    try {
+                      const res = await paymentsApi.adminCompleteAgreement(ag.id);
+                      notify(res.data?.message || "Agreement marked completed.", undefined, "success");
+                      await fetchAllAdminData();
+                    } catch (err: any) {
+                      notify(
+                        err?.response?.data?.detail || "Could not mark agreement completed.",
+                        undefined,
+                        "warning"
+                      );
+                    } finally {
+                      setDisbursingKey(null);
+                    }
+                  };
+
+                  return (
+                    <GlassCard key={ag.id} variant="strong" className="p-6 space-y-4">
+                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-base font-extrabold text-[#171526]">
+                              {ag.title}
+                            </h3>
+                            <Badge
+                              variant={
+                                ag.status === "completed" || ag.status === "mutually_agreed"
+                                  ? "success"
+                                  : ag.status === "in_progress"
                                     ? "secondary"
                                     : "warning"
-                                }
-                                size="sm"
-                              >
-                                {ag.status.replace(/_/g, " ").toUpperCase()}
-                              </Badge>
-                            </div>
-                            {ag.deliverables && (
-                              <p className="text-xs text-[#77738D] mt-1 max-w-2xl">
-                                {ag.deliverables}
+                              }
+                              size="sm"
+                            >
+                              {ag.status.replace(/_/g, " ").toUpperCase()}
+                            </Badge>
+                          </div>
+                          {ag.deliverables && (
+                            <p className="text-xs text-[#77738D] mt-1 max-w-2xl">
+                              {ag.deliverables}
+                            </p>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 text-xs">
+                            <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                                Client
                               </p>
-                            )}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 text-xs">
-                              <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
-                                  Client
+                              <p className="font-extrabold text-[#171526]">
+                                {ag.client?.name}
+                                {ag.client?.organisation_name
+                                  ? ` (${ag.client.organisation_name})`
+                                  : ""}
+                              </p>
+                              <p className="text-[#77738D]">{ag.client?.email}</p>
+                            </div>
+                            <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                                Creative &amp; Payout Bank
+                              </p>
+                              <p className="font-extrabold text-[#171526]">
+                                {ag.creative?.name}
+                                {ag.creative?.member_id ? ` • ${ag.creative.member_id}` : ""}
+                              </p>
+                              <p className="text-[#77738D]">{ag.creative?.email}</p>
+                              {ag.creative?.has_payout_account ? (
+                                <p className="text-emerald-700 font-semibold mt-1">
+                                  {ag.creative.payout_bank_name} — {ag.creative.payout_account_number} ({ag.creative.payout_account_name})
                                 </p>
-                                <p className="font-extrabold text-[#171526]">
-                                  {ag.client?.name}
-                                  {ag.client?.organisation_name
-                                    ? ` (${ag.client.organisation_name})`
-                                    : ""}
+                              ) : (
+                                <p className="text-amber-700 font-semibold mt-1">
+                                  No payout bank account saved yet
                                 </p>
-                                <p className="text-[#77738D]">{ag.client?.email}</p>
-                              </div>
-                              <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
-                                  Creative &amp; Payout Bank
-                                </p>
-                                <p className="font-extrabold text-[#171526]">
-                                  {ag.creative?.name}
-                                  {ag.creative?.member_id ? ` • ${ag.creative.member_id}` : ""}
-                                </p>
-                                <p className="text-[#77738D]">{ag.creative?.email}</p>
-                                {ag.creative?.has_payout_account ? (
-                                  <p className="text-emerald-700 font-semibold mt-1">
-                                    {ag.creative.payout_bank_name} — {ag.creative.payout_account_number} ({ag.creative.payout_account_name})
-                                  </p>
-                                ) : (
-                                  <p className="text-amber-700 font-semibold mt-1">
-                                    No payout bank account saved yet
-                                  </p>
-                                )}
-                              </div>
+                              )}
                             </div>
                           </div>
+                        </div>
 
-                          <div className="flex flex-col items-end gap-2 shrink-0">
-                            <p className="text-xs font-semibold text-[#77738D]">
-                              Combined Total
+                        <div className="flex flex-col items-end gap-2 shrink-0">
+                          <p className="text-xs font-semibold text-[#77738D]">
+                            Combined Total
+                          </p>
+                          <p className="text-xl font-extrabold text-[#171526]">
+                            ₦{Number(ag.total_amount || 0).toLocaleString()}
+                          </p>
+                          {ag.status !== "completed" && ag.status !== "awaiting_counterparty" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={disbursingKey !== null}
+                              onClick={handleComplete}
+                              className="rounded-full"
+                            >
+                              Mark Completed
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Work Funds Panel */}
+                        <div className="p-4 rounded-2xl bg-[#F4F0FF]/60 border border-[#EAE1FF] space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
+                              <Wallet className="w-4 h-4" /> Work Funds (Direct)
+                            </span>
+                            <Badge
+                              variant={
+                                ag.work_funds_status === "disbursed"
+                                  ? "success"
+                                  : ag.work_funds_status === "paid"
+                                    ? "secondary"
+                                    : ag.work_funds_status === "not_required"
+                                      ? "neutral"
+                                      : "warning"
+                              }
+                              size="sm"
+                            >
+                              {ag.work_funds_status.replace(/_/g, " ").toUpperCase()}
+                            </Badge>
+                          </div>
+                          <p className="text-lg font-extrabold text-[#171526]">
+                            ₦{Number(ag.work_funds_amount || 0).toLocaleString()}
+                          </p>
+                          {ag.work_funds_paystack_ref && (
+                            <p className="text-[11px] text-[#77738D]">
+                              Ref: <code className="font-semibold">{ag.work_funds_paystack_ref}</code>
                             </p>
-                            <p className="text-xl font-extrabold text-[#171526]">
-                              ₦{Number(ag.total_amount || 0).toLocaleString()}
+                          )}
+                          {ag.work_funds_transfer_code && (
+                            <p className="text-[11px] text-emerald-700 font-semibold">
+                              Transfer: <code>{ag.work_funds_transfer_code}</code>
                             </p>
-                            {ag.status !== "completed" && ag.status !== "awaiting_counterparty" && (
+                          )}
+                          {ag.work_funds_status === "paid" && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <Button
+                                size="sm"
+                                disabled={disbursingKey !== null}
+                                onClick={() => handleDisburse("work_funds", "paystack")}
+                                className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white"
+                              >
+                                {disbursingKey === wfKeyPs ? "Sending..." : "Disburse via Paystack"}
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
                                 disabled={disbursingKey !== null}
-                                onClick={handleComplete}
+                                onClick={() => handleDisburse("work_funds", "manual")}
                                 className="rounded-full"
                               >
-                                Mark Completed
+                                {disbursingKey === wfKeyMn ? "Saving..." : "Mark Disbursed"}
                               </Button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Work Funds Panel */}
-                          <div className="p-4 rounded-2xl bg-[#F4F0FF]/60 border border-[#EAE1FF] space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
-                                <Wallet className="w-4 h-4" /> Work Funds (Direct)
-                              </span>
-                              <Badge
-                                variant={
-                                  ag.work_funds_status === "disbursed"
-                                    ? "success"
-                                    : ag.work_funds_status === "paid"
-                                    ? "secondary"
-                                    : ag.work_funds_status === "not_required"
-                                    ? "neutral"
-                                    : "warning"
-                                }
-                                size="sm"
-                              >
-                                {ag.work_funds_status.replace(/_/g, " ").toUpperCase()}
-                              </Badge>
-                            </div>
-                            <p className="text-lg font-extrabold text-[#171526]">
-                              ₦{Number(ag.work_funds_amount || 0).toLocaleString()}
-                            </p>
-                            {ag.work_funds_paystack_ref && (
-                              <p className="text-[11px] text-[#77738D]">
-                                Ref: <code className="font-semibold">{ag.work_funds_paystack_ref}</code>
-                              </p>
-                            )}
-                            {ag.work_funds_transfer_code && (
-                              <p className="text-[11px] text-emerald-700 font-semibold">
-                                Transfer: <code>{ag.work_funds_transfer_code}</code>
-                              </p>
-                            )}
-                            {ag.work_funds_status === "paid" && (
-                              <div className="flex flex-wrap gap-2 pt-1">
-                                <Button
-                                  size="sm"
-                                  disabled={disbursingKey !== null}
-                                  onClick={() => handleDisburse("work_funds", "paystack")}
-                                  className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white"
-                                >
-                                  {disbursingKey === wfKeyPs ? "Sending..." : "Disburse via Paystack"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={disbursingKey !== null}
-                                  onClick={() => handleDisburse("work_funds", "manual")}
-                                  className="rounded-full"
-                                >
-                                  {disbursingKey === wfKeyMn ? "Saving..." : "Mark Disbursed"}
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Main Pay Panel */}
-                          <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-700">
-                                <Banknote className="w-4 h-4" /> Main Pay (Service Fee)
-                              </span>
-                              <Badge
-                                variant={
-                                  ag.main_pay_status === "disbursed"
-                                    ? "success"
-                                    : ag.main_pay_status === "paid"
+                        {/* Main Pay Panel */}
+                        <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                              <Banknote className="w-4 h-4" /> Main Pay (Service Fee)
+                            </span>
+                            <Badge
+                              variant={
+                                ag.main_pay_status === "disbursed"
+                                  ? "success"
+                                  : ag.main_pay_status === "paid"
                                     ? "secondary"
                                     : ag.main_pay_status === "not_required"
-                                    ? "neutral"
-                                    : "warning"
-                                }
-                                size="sm"
-                              >
-                                {ag.main_pay_status.replace(/_/g, " ").toUpperCase()}
-                              </Badge>
-                            </div>
-                            <p className="text-lg font-extrabold text-[#171526]">
-                              ₦{Number(ag.main_pay_amount || 0).toLocaleString()}
-                            </p>
-                            {ag.main_pay_paystack_ref && (
-                              <p className="text-[11px] text-[#77738D]">
-                                Ref: <code className="font-semibold">{ag.main_pay_paystack_ref}</code>
-                              </p>
-                            )}
-                            {ag.main_pay_transfer_code && (
-                              <p className="text-[11px] text-emerald-700 font-semibold">
-                                Transfer: <code>{ag.main_pay_transfer_code}</code>
-                              </p>
-                            )}
-                            {ag.main_pay_status === "paid" && (
-                              <div className="flex flex-wrap gap-2 pt-1">
-                                <Button
-                                  size="sm"
-                                  disabled={disbursingKey !== null}
-                                  onClick={() => handleDisburse("main_pay", "paystack")}
-                                  className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white"
-                                >
-                                  {disbursingKey === mpKeyPs ? "Sending..." : "Disburse via Paystack"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={disbursingKey !== null}
-                                  onClick={() => handleDisburse("main_pay", "manual")}
-                                  className="rounded-full"
-                                >
-                                  {disbursingKey === mpKeyMn ? "Saving..." : "Mark Disbursed"}
-                                </Button>
-                              </div>
-                            )}
+                                      ? "neutral"
+                                      : "warning"
+                              }
+                              size="sm"
+                            >
+                              {ag.main_pay_status.replace(/_/g, " ").toUpperCase()}
+                            </Badge>
                           </div>
+                          <p className="text-lg font-extrabold text-[#171526]">
+                            ₦{Number(ag.main_pay_amount || 0).toLocaleString()}
+                          </p>
+                          {ag.main_pay_paystack_ref && (
+                            <p className="text-[11px] text-[#77738D]">
+                              Ref: <code className="font-semibold">{ag.main_pay_paystack_ref}</code>
+                            </p>
+                          )}
+                          {ag.main_pay_transfer_code && (
+                            <p className="text-[11px] text-emerald-700 font-semibold">
+                              Transfer: <code>{ag.main_pay_transfer_code}</code>
+                            </p>
+                          )}
+                          {ag.main_pay_status === "paid" && (
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <Button
+                                size="sm"
+                                disabled={disbursingKey !== null}
+                                onClick={() => handleDisburse("main_pay", "paystack")}
+                                className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                {disbursingKey === mpKeyPs ? "Sending..." : "Disburse via Paystack"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={disbursingKey !== null}
+                                onClick={() => handleDisburse("main_pay", "manual")}
+                                className="rounded-full"
+                              >
+                                {disbursingKey === mpKeyMn ? "Saving..." : "Mark Disbursed"}
+                              </Button>
+                            </div>
+                          )}
                         </div>
-                      </GlassCard>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+                      </div>
+                    </GlassCard>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════════════════════
+              TAB: ALL PLATFORM MESSAGES (SUPER ADMIN ONLY)
+             ═══════════════════════════════════════════════════════════════════ */}
+          {activeTab === "messages_monitor" && user.role === "super_admin" && (
+            <SuperAdminMessagesMonitor
+              onNotify={(msg, type) => notify(msg, undefined, type)}
+              onSummaryChange={(s) => setTotalSiteMessages(s.total_messages)}
+            />
           )}
 
           {/* ═══════════════════════════════════════════════════════════════════
               TAB 7: SYSTEM BRAIN — GOVERNANCE, ANNOUNCEMENTS & AUDIT LOGS
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "system_brain" && (
-            <div className="space-y-8">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Platform Governance Policy Switches */}
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h2 className="text-base font-extrabold text-[#171526]">
-                        Platform Curation & Vetting Rules
-                      </h2>
-                      <p className="text-xs text-[#777386]">
-                        Control how the Zë Creatives marketplace screens talent and clients
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setProvisionModalRole("admin")}
-                      className="rounded-full"
-                    >
-                      + Add Admin
-                    </Button>
+        {activeTab === "system_brain" && (
+          <div className="space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Platform Governance Policy Switches */}
+              <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#171526]">
+                      Platform Curation & Vetting Rules
+                    </h2>
+                    <p className="text-xs text-[#777386]">
+                      Control how the Zë Creatives marketplace screens talent and clients
+                    </p>
                   </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setProvisionModalRole("admin")}
+                    className="rounded-full"
+                  >
+                    + Add Admin
+                  </Button>
+                </div>
 
-                  {[
-                    {
-                      key: "strict_vetting_gate",
-                      title: "Strict Invitation-Only Vetting Gate",
-                      desc: "No public self-signup. Every Creative and Client must pass Admin review to receive a 72-hour activation token.",
-                    },
-                    {
-                      key: "require_portfolio_proof",
-                      title: "Mandatory Portfolio Proof-of-Work",
-                      desc: "Creative applicants must supply verifiable portfolio links before approval.",
-                    },
-                    {
-                      key: "auto_verify_approved_clients",
-                      title: "Auto-Verify Approved Client Organisations",
-                      desc: "Grant the Verified Client badge automatically when an admin approves a client access request.",
-                    },
-                    {
-                      key: "curated_job_moderation",
-                      title: "Admin Job Curation & Featured Placement",
-                      desc: "Allow admins to feature, pause, or reject client job postings across the public board.",
-                    },
-                  ].map((item) => {
-                    const enabled = govSettings[item.key as keyof typeof govSettings];
-                    return (
-                      <div
-                        key={item.key}
-                        className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
-                      >
-                        <div>
-                          <p className="text-xs font-bold text-[#171526]">{item.title}</p>
-                          <p className="text-[11px] text-[#777386] mt-0.5">{item.desc}</p>
-                        </div>
-                        <button
-                          onClick={async () => {
-                            const next = !enabled;
-                            setGovSettings((prev) => ({ ...prev, [item.key]: next }));
-                            try {
-                              await adminApi.updateSetting(item.key, { value: String(next) });
-                              notify(`Governance setting '${item.title}' updated.`);
-                            } catch {
-                              notify(`Governance setting '${item.title}' updated.`);
-                            }
-                          }}
-                          className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all shrink-0 ${
-                            enabled
-                              ? "bg-[#7957F5] text-white"
-                              : "bg-zinc-200 text-zinc-700"
+                {[
+                  {
+                    key: "strict_vetting_gate",
+                    title: "Strict Invitation-Only Vetting Gate",
+                    desc: "No public self-signup. Every Creative and Client must pass Admin review to receive a 72-hour activation token.",
+                  },
+                  {
+                    key: "require_portfolio_proof",
+                    title: "Mandatory Portfolio Proof-of-Work",
+                    desc: "Creative applicants must supply verifiable portfolio links before approval.",
+                  },
+                  {
+                    key: "auto_verify_approved_clients",
+                    title: "Auto-Verify Approved Client Organisations",
+                    desc: "Grant the Verified Client badge automatically when an admin approves a client access request.",
+                  },
+                  {
+                    key: "curated_job_moderation",
+                    title: "Admin Job Curation & Featured Placement",
+                    desc: "Allow admins to feature, pause, or reject client job postings across the public board.",
+                  },
+                ].map((item) => {
+                  const enabled = govSettings[item.key as keyof typeof govSettings];
+                  return (
+                    <div
+                      key={item.key}
+                      className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-[#171526]">{item.title}</p>
+                        <p className="text-[11px] text-[#777386] mt-0.5">{item.desc}</p>
+                      </div>
+                      <button
+                        onClick={async () => {
+                          const next = !enabled;
+                          setGovSettings((prev) => ({ ...prev, [item.key]: next }));
+                          try {
+                            await adminApi.updateSetting(item.key, { value: String(next) });
+                            notify(`Governance setting '${item.title}' updated.`);
+                          } catch {
+                            notify(`Governance setting '${item.title}' updated.`);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all shrink-0 ${enabled
+                          ? "bg-[#7957F5] text-white"
+                          : "bg-zinc-200 text-zinc-700"
                           }`}
-                        >
-                          {enabled ? "ENABLED" : "DISABLED"}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Broadcast Platform Announcement */}
-                <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
-                  <h2 className="text-base font-extrabold text-[#171526] mb-1">
-                    Broadcast Platform Announcement
-                  </h2>
-                  <p className="text-xs text-[#777386] mb-4">
-                    Dispatch system-wide updates to vetted Creatives, Clients, or the entire network.
-                  </p>
-
-                  <form onSubmit={handleCreateAnnouncement} className="space-y-4">
-                    <Input
-                      label="Announcement Headline"
-                      required
-                      value={annTitle}
-                      onChange={(e) => setAnnTitle(e.target.value)}
-                      placeholder="e.g., Q4 Curated Editorial Showcase & New Enterprise Studios"
-                    />
-                    <div>
-                      <label className="block text-xs font-bold text-[#171526] mb-1.5">
-                        Target Audience
-                      </label>
-                      <div className="flex gap-2">
-                        {[
-                          { id: "all", label: "All Members" },
-                          { id: "creative", label: "Creatives Only" },
-                          { id: "client", label: "Clients Only" },
-                        ].map((t) => (
-                          <button
-                            type="button"
-                            key={t.id}
-                            onClick={() => setAnnTarget(t.id as "all" | "creative" | "client")}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                              annTarget === t.id
-                                ? "bg-[#E9DFFF] text-[#7957F5] border-[#7957F5]"
-                                : "bg-[#FCFAFF] text-[#777386] border-[#EEEAF5]"
-                            }`}
-                          >
-                            {t.label}
-                          </button>
-                        ))}
-                      </div>
+                      >
+                        {enabled ? "ENABLED" : "DISABLED"}
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-[#171526] mb-1.5">
-                        Message Body
-                      </label>
-                      <textarea
-                        rows={3}
-                        required
-                        value={annContent}
-                        onChange={(e) => setAnnContent(e.target.value)}
-                        placeholder="Write your announcement to the community..."
-                        className="w-full rounded-2xl border border-[#EEEAF5] bg-[#FCFAFF] p-3 text-xs text-[#171526] focus:outline-none focus:border-[#7957F5]"
-                      />
-                    </div>
-                    <Button type="submit" variant="primary" size="sm" className="rounded-full">
-                      <Megaphone className="w-3.5 h-3.5 mr-1.5" /> Publish Broadcast
-                    </Button>
-                  </form>
-
-                  {announcements.length > 0 && (
-                    <div className="mt-6 pt-4 border-t border-[#EEEAF5] space-y-2">
-                      <p className="text-[11px] font-bold uppercase text-[#777386]">
-                        Recent Broadcasts
-                      </p>
-                      {announcements.slice(0, 3).map((a) => (
-                        <div
-                          key={a.id}
-                          className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] text-xs"
-                        >
-                          <p className="font-bold text-[#171526]">{a.title}</p>
-                          <p className="text-[#777386] text-[11px] mt-0.5">{a.content}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                  );
+                })}
               </div>
 
-              {/* Immutable Audit Trail */}
+              {/* Broadcast Platform Announcement */}
               <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
                 <h2 className="text-base font-extrabold text-[#171526] mb-1">
-                  Immutable Governance & Vetting Audit Log
+                  Broadcast Platform Announcement
                 </h2>
                 <p className="text-xs text-[#777386] mb-4">
-                  Every approval, rejection, invitation, and status change recorded across the platform
+                  Dispatch system-wide updates to vetted Creatives, Clients, or the entire network.
                 </p>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#FCFAFF] border-b border-[#EEEAF5] text-[#777386] uppercase tracking-wider font-semibold">
-                      <tr>
-                        <th className="p-3.5">Action</th>
-                        <th className="p-3.5">Details</th>
-                        <th className="p-3.5">Timestamp</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EEEAF5]">
-                      {auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-[#FCFAFF]">
-                          <td className="p-3.5">
-                            <Badge variant="subtle" size="sm">
-                              {log.action.toUpperCase()}
-                            </Badge>
-                          </td>
-                          <td className="p-3.5 font-medium text-[#171526]">
-                            {log.description || "System governance action"}
-                          </td>
-                          <td className="p-3.5 text-[#777386]">
-                            {new Date(log.created_at).toLocaleString()}
-                          </td>
-                        </tr>
+                <form onSubmit={handleCreateAnnouncement} className="space-y-4">
+                  <Input
+                    label="Announcement Headline"
+                    required
+                    value={annTitle}
+                    onChange={(e) => setAnnTitle(e.target.value)}
+                    placeholder="e.g., Q4 Curated Editorial Showcase & New Enterprise Studios"
+                  />
+                  <div>
+                    <label className="block text-xs font-bold text-[#171526] mb-1.5">
+                      Target Audience
+                    </label>
+                    <div className="flex gap-2">
+                      {[
+                        { id: "all", label: "All Members" },
+                        { id: "creative", label: "Creatives Only" },
+                        { id: "client", label: "Clients Only" },
+                      ].map((t) => (
+                        <button
+                          type="button"
+                          key={t.id}
+                          onClick={() => setAnnTarget(t.id as "all" | "creative" | "client")}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${annTarget === t.id
+                            ? "bg-[#E9DFFF] text-[#7957F5] border-[#7957F5]"
+                            : "bg-[#FCFAFF] text-[#777386] border-[#EEEAF5]"
+                            }`}
+                        >
+                          {t.label}
+                        </button>
                       ))}
-                      {auditLogs.length === 0 && (
-                        <tr>
-                          <td colSpan={3} className="p-6 text-center text-[#777386]">
-                            No audit events recorded yet. Approve or screen an application to generate audit entries.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#171526] mb-1.5">
+                      Message Body
+                    </label>
+                    <textarea
+                      rows={3}
+                      required
+                      value={annContent}
+                      onChange={(e) => setAnnContent(e.target.value)}
+                      placeholder="Write your announcement to the community..."
+                      className="w-full rounded-2xl border border-[#EEEAF5] bg-[#FCFAFF] p-3 text-xs text-[#171526] focus:outline-none focus:border-[#7957F5]"
+                    />
+                  </div>
+                  <Button type="submit" variant="primary" size="sm" className="rounded-full">
+                    <Megaphone className="w-3.5 h-3.5 mr-1.5" /> Publish Broadcast
+                  </Button>
+                </form>
+
+                {announcements.length > 0 && (
+                  <div className="mt-6 pt-4 border-t border-[#EEEAF5] space-y-2">
+                    <p className="text-[11px] font-bold uppercase text-[#777386]">
+                      Recent Broadcasts
+                    </p>
+                    {announcements.slice(0, 3).map((a) => (
+                      <div
+                        key={a.id}
+                        className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EEEAF5] text-xs"
+                      >
+                        <p className="font-bold text-[#171526]">{a.title}</p>
+                        <p className="text-[#777386] text-[11px] mt-0.5">{a.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          )}
+
+            {/* Immutable Audit Trail */}
+            <div className="p-6 rounded-3xl bg-white border border-[#EEEAF5] shadow-sm">
+              <h2 className="text-base font-extrabold text-[#171526] mb-1">
+                Immutable Governance & Vetting Audit Log
+              </h2>
+              <p className="text-xs text-[#777386] mb-4">
+                Every approval, rejection, invitation, and status change recorded across the platform
+              </p>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#FCFAFF] border-b border-[#EEEAF5] text-[#777386] uppercase tracking-wider font-semibold">
+                    <tr>
+                      <th className="p-3.5">Action</th>
+                      <th className="p-3.5">Details</th>
+                      <th className="p-3.5">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EEEAF5]">
+                    {auditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-[#FCFAFF]">
+                        <td className="p-3.5">
+                          <Badge variant="subtle" size="sm">
+                            {log.action.toUpperCase()}
+                          </Badge>
+                        </td>
+                        <td className="p-3.5 font-medium text-[#171526]">
+                          {log.description || "System governance action"}
+                        </td>
+                        <td className="p-3.5 text-[#777386]">
+                          {new Date(log.created_at).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={3} className="p-6 text-center text-[#777386]">
+                          No audit events recorded yet. Approve or screen an application to generate audit entries.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
       </DashboardShell>
 
       {/* ═══════════════════════════════════════════════════════════════════════
@@ -3835,7 +3865,7 @@ export default function AdminDashboardPage() {
                   Means of Identification (KYC Verification)
                 </p>
                 {selectedCreativeApp.supporting_documents &&
-                selectedCreativeApp.supporting_documents.length > 0 ? (
+                  selectedCreativeApp.supporting_documents.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {selectedCreativeApp.supporting_documents.map((doc, idx) => (
                       <div
@@ -3909,11 +3939,10 @@ export default function AdminDashboardPage() {
                           onClick={() =>
                             setRubricScores((prev) => ({ ...prev, [key]: n }))
                           }
-                          className={`w-7 h-7 rounded-lg font-bold ${
-                            rubricScores[key] >= n
-                              ? "bg-[#7957F5] text-white"
-                              : "bg-white border border-[#EEEAF5] text-[#777386]"
-                          }`}
+                          className={`w-7 h-7 rounded-lg font-bold ${rubricScores[key] >= n
+                            ? "bg-[#7957F5] text-white"
+                            : "bg-white border border-[#EEEAF5] text-[#777386]"
+                            }`}
                         >
                           {n}
                         </button>
@@ -4124,7 +4153,7 @@ export default function AdminDashboardPage() {
                   Means of Identification (KYC Verification)
                 </p>
                 {selectedClientApp.supporting_documents &&
-                selectedClientApp.supporting_documents.length > 0 ? (
+                  selectedClientApp.supporting_documents.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {selectedClientApp.supporting_documents.map((doc, idx) => (
                       <div
@@ -4623,10 +4652,10 @@ export default function AdminDashboardPage() {
                   {deleteTarget.type === "user"
                     ? "Permanently Delete Account?"
                     : deleteTarget.type === "community_post"
-                    ? "Delete Blog Post?"
-                    : deleteTarget.type === "community_comment"
-                    ? "Delete Blog Comment?"
-                    : "Permanently Delete Application?"}
+                      ? "Delete Blog Post?"
+                      : deleteTarget.type === "community_comment"
+                        ? "Delete Blog Comment?"
+                        : "Permanently Delete Application?"}
                 </h3>
                 <p className="text-xs text-[#777386] mt-0.5">
                   <strong>{deleteTarget.label}</strong> ({deleteTarget.email})
@@ -4638,10 +4667,10 @@ export default function AdminDashboardPage() {
               {deleteTarget.type === "user"
                 ? "This will permanently remove this account, its profile, portfolio items, job postings, and linked application history from the database. That email and @username will be freed to re-register immediately."
                 : deleteTarget.type === "community_post"
-                ? "This will permanently remove this write-up from the author's account and the public Explore blog feed, and log the moderation action."
-                : deleteTarget.type === "community_comment"
-                ? "This will permanently remove this comment from the blog discussion thread and log the moderation action."
-                : "This will permanently remove this application submission from the vetting queue so the applicant can submit a fresh registration with that email or @username."}
+                  ? "This will permanently remove this write-up from the author's account and the public Explore blog feed, and log the moderation action."
+                  : deleteTarget.type === "community_comment"
+                    ? "This will permanently remove this comment from the blog discussion thread and log the moderation action."
+                    : "This will permanently remove this application submission from the vetting queue so the applicant can submit a fresh registration with that email or @username."}
             </p>
 
             <div className="flex justify-end gap-2.5">

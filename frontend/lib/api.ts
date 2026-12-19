@@ -303,6 +303,17 @@ export const messagingApi = {
     api.get(`/messaging/conversations/${conversationId}/messages`),
   sendMessage: (conversationId: string, content: string) =>
     api.post(`/messaging/conversations/${conversationId}/messages`, { content }),
+  adminListConversations: (params?: { search?: string; limit?: number }) =>
+    api.get("/messaging/admin/conversations", { params }),
+  adminGetConversationMessages: (conversationId: string) =>
+    api.get(`/messaging/admin/conversations/${conversationId}/messages`),
+  adminListAllMessages: (params?: {
+    search?: string;
+    role?: string;
+    limit?: number;
+  }) => api.get("/messaging/admin/messages", { params }),
+  adminDeleteMessage: (messageId: string) =>
+    api.delete(`/messaging/admin/messages/${messageId}`),
 };
 
 // ─── Notifications ────────────────────────────────────────────────────────────
