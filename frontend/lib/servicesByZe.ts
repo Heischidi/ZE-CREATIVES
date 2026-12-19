@@ -7,9 +7,9 @@ export interface ServiceCategoryItem {
 }
 
 export const SERVICES_BY_ZE_CONTACT = {
-  email: "services@zecreatives.com", // Replace with your Services by Zë contact email
-  phone: "+234 000 000 0000", // Replace with your Services by Zë contact phone number
-  phoneHref: "tel:+2340000000000",
+  email: "zecreativesstudio@gmail.com",
+  phone: "+234 702 659 9865",
+  phoneHref: "tel:+2347026599865",
 };
 
 export const SERVICES_BY_ZE_INTRO =

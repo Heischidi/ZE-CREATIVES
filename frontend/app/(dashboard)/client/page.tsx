@@ -248,6 +248,42 @@ const PIPELINE_STAGES = [
   { value: "rejected", label: "Passed / Rejected" },
 ];
 
+const extractApiError = (err: any, fallback: string): string => {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msgs = detail
+      .map((d: any) => {
+        if (typeof d === "string") return d;
+        if (d && typeof d === "object") {
+          const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "";
+          const msg = d.msg || "Invalid value";
+          return field
+            ? `${String(field).replace(/_/g, " ")}: ${msg}`
+            : String(msg);
+        }
+        return "";
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join(" • ");
+  }
+  return fallback;
+};
+
+const normalizeWorkArrangement = (val?: string | null): string => {
+  const clean = (val || "remote").toLowerCase().trim();
+  if (clean === "onsite" || clean === "on-site") return "on_site";
+  if (clean === "hybrid") return "hybrid";
+  return "remote";
+};
+
+const normalizeExperienceLevel = (val?: string | null): string => {
+  const clean = (val || "senior").toLowerCase().trim();
+  if (clean === "junior") return "entry";
+  if (["entry", "mid", "senior", "lead", "executive"].includes(clean)) return clean;
+  return "senior";
+};
+
 export default function ClientDashboardPage() {
   const router = useRouter();
   const { isAuthenticated, user } = useAuthStore();
@@ -297,6 +333,15 @@ export default function ClientDashboardPage() {
   const [isJobModalOpen, setIsJobModalOpen] = useState(false);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const [savingJob, setSavingJob] = useState(false);
+  const [jobFormError, setJobFormError] = useState<string | null>(null);
+  const [createdJobConfirmation, setCreatedJobConfirmation] = useState<{
+    id?: string;
+    title: string;
+    status: "active" | "draft";
+    location: string;
+    compensation: string;
+    arrangement: string;
+  } | null>(null);
 
   // Job Composer Form Fields
   const [jobFormTitle, setJobFormTitle] = useState("");
@@ -518,12 +563,12 @@ export default function ClientDashboardPage() {
           fetchWorkspaceData(true);
         })
         .catch((err) => {
-          const detail =
-            err?.response?.data?.detail ||
-            "Could not verify Paystack payment yet. Please refresh in a moment.";
           setNotice({
             type: "warning",
-            text: typeof detail === "string" ? detail : "Could not verify payment.",
+            text: extractApiError(
+              err,
+              "Could not verify Paystack payment yet. Please refresh in a moment."
+            ),
           });
         })
         .finally(() => {
@@ -697,16 +742,17 @@ export default function ClientDashboardPage() {
 
   // ─── Handlers: Job Creation, Editing & Lifecycle ────────────────────────────
   const openCreateJobModal = () => {
+    setJobFormError(null);
     setEditingJobId(null);
     setJobFormTitle("");
     setJobFormCategoryId(categories[0]?.id || "");
     setJobFormArrangement("remote");
     setJobFormType("full_time");
     setJobFormExperience("senior");
-    const defaultParts =
+    const defaultParts: LocationParts =
       profile?.location || profile?.country
         ? parseLocationValue(profile?.location, profile?.country)
-        : { country: "Nigeria", state: "", address: "" };
+        : { country: "Nigeria", state: "", lga: "", address: "" };
     setJobLocationParts(defaultParts);
     setJobFormLocation(
       composeLocationValue(defaultParts, false) || profile?.location || "Remote"
@@ -725,12 +771,13 @@ export default function ClientDashboardPage() {
   };
 
   const openEditJobModal = (j: ClientJobItem) => {
+    setJobFormError(null);
     setEditingJobId(j.id);
     setJobFormTitle(j.title);
     setJobFormCategoryId(j.category_id || categories[0]?.id || "");
-    setJobFormArrangement(j.work_arrangement || "remote");
+    setJobFormArrangement(normalizeWorkArrangement(j.work_arrangement));
     setJobFormType(j.employment_type || "full_time");
-    setJobFormExperience(j.experience_level || "senior");
+    setJobFormExperience(normalizeExperienceLevel(j.experience_level));
     const editParts = parseLocationValue(j.location, j.country);
     setJobLocationParts(editParts);
     setJobFormLocation(j.location || "Remote");
@@ -750,7 +797,15 @@ export default function ClientDashboardPage() {
   const handleSaveJob = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!jobFormTitle.trim()) return;
+    setJobFormError(null);
     setSavingJob(true);
+
+    const safeArrangement = normalizeWorkArrangement(jobFormArrangement);
+    const safeExperience = normalizeExperienceLevel(jobFormExperience);
+    const safeLocation = jobFormLocation.trim() || "Remote";
+    const safeCurrency = jobFormCurrency || DEFAULT_CURRENCY;
+    const minSal = jobFormSalaryMin ? Number(jobFormSalaryMin) : null;
+    const maxSal = jobFormSalaryMax ? Number(jobFormSalaryMax) : null;
 
     const payload: Record<string, unknown> = {
       title: jobFormTitle.trim(),
@@ -759,14 +814,14 @@ export default function ClientDashboardPage() {
       responsibilities: jobFormResponsibilities.trim() || null,
       requirements: jobFormRequirements.trim() || null,
       preferred_skills: jobFormSkills.trim() || null,
-      location: jobFormLocation.trim() || "Remote",
+      location: safeLocation,
       country: jobFormCountry.trim() || "Nigeria",
-      work_arrangement: jobFormArrangement,
+      work_arrangement: safeArrangement,
       employment_type: jobFormType,
-      experience_level: jobFormExperience,
-      salary_min: jobFormSalaryMin ? Number(jobFormSalaryMin) : null,
-      salary_max: jobFormSalaryMax ? Number(jobFormSalaryMax) : null,
-      currency: jobFormCurrency || DEFAULT_CURRENCY,
+      experience_level: safeExperience,
+      salary_min: minSal,
+      salary_max: maxSal,
+      currency: safeCurrency,
       is_salary_disclosed: true,
       custom_questions: jobFormQuestions
         .split("\n")
@@ -780,29 +835,50 @@ export default function ClientDashboardPage() {
         await jobsApi.update(editingJobId, payload);
         setNotice({
           type: "success",
-          text: `Updated role "${jobFormTitle}" successfully.`,
+          text: `Updated role "${jobFormTitle.trim()}" successfully.`,
         });
+        setIsJobModalOpen(false);
+        await fetchWorkspaceData(true);
       } else {
         payload.publish_immediately = jobFormPublishNow;
         const res = await jobsApi.create(payload);
-        if (res.data?.id) {
-          setExpandedJobId(res.data.id);
+        const createdId = res.data?.id ? String(res.data.id) : undefined;
+        if (createdId) {
+          setExpandedJobId(createdId);
         }
+        const statusVal: "active" | "draft" = jobFormPublishNow
+          ? "active"
+          : "draft";
+        setIsJobModalOpen(false);
+        setActiveTab("jobs");
+        setCreatedJobConfirmation({
+          id: createdId,
+          title: jobFormTitle.trim(),
+          status: statusVal,
+          location: safeLocation,
+          arrangement: safeArrangement.replace("_", "-").toUpperCase(),
+          compensation: formatCurrencyRange(minSal, maxSal, safeCurrency, {
+            disclosed: true,
+            fallback: "Disclosed in Brief",
+          }),
+        });
         setNotice({
           type: "success",
           text: jobFormPublishNow
-            ? `Published "${jobFormTitle}" to the live Zë Creatives marketplace.`
-            : `Saved "${jobFormTitle}" as a draft.`,
+            ? `Job created and published live: "${jobFormTitle.trim()}".`
+            : `Job saved as draft: "${jobFormTitle.trim()}".`,
         });
+        await fetchWorkspaceData(true);
       }
-      setIsJobModalOpen(false);
-      await fetchWorkspaceData(true);
     } catch (err: any) {
+      const msg = extractApiError(
+        err,
+        "Could not save job brief. Please verify all fields."
+      );
+      setJobFormError(msg);
       setNotice({
         type: "warning",
-        text:
-          err?.response?.data?.detail ||
-          "Could not save job brief. Please verify all fields.",
+        text: msg,
       });
     } finally {
       setSavingJob(false);
@@ -933,10 +1009,10 @@ export default function ClientDashboardPage() {
       }
       await fetchWorkspaceData(true);
     } catch (err: any) {
-      const detail =
-        err?.response?.data?.detail ||
-        "Could not update candidate stage. Please try again.";
-      const message = typeof detail === "string" ? detail : "Could not update candidate stage. Please try again.";
+      const message = extractApiError(
+        err,
+        "Could not update candidate stage. Please try again."
+      );
       setNotice({
         type: "warning",
         text: message,
@@ -991,8 +1067,7 @@ export default function ClientDashboardPage() {
     } catch (err: any) {
       setNotice({
         type: "warning",
-        text:
-          err?.response?.data?.detail || "Could not send invitation to creative.",
+        text: extractApiError(err, "Could not send invitation to creative."),
       });
     } finally {
       setSendingInvite(false);
@@ -1058,8 +1133,7 @@ export default function ClientDashboardPage() {
     } catch (err: any) {
       setNotice({
         type: "warning",
-        text:
-          err?.response?.data?.detail || "Could not send message.",
+        text: extractApiError(err, "Could not send message."),
       });
     } finally {
       setSendingMessage(false);
@@ -1095,7 +1169,7 @@ export default function ClientDashboardPage() {
     } catch (err: any) {
       setNotice({
         type: "warning",
-        text: err?.response?.data?.detail || "Failed to update organisation settings.",
+        text: extractApiError(err, "Failed to update organisation settings."),
       });
     } finally {
       setSavingOrg(false);
@@ -2857,8 +2931,14 @@ export default function ClientDashboardPage() {
                   : "Post Role with Transparent Scope & Pay"}
               </h3>
               <p className="text-xs text-[#77738D] mb-6">
-                Published roles appear immediately on the Ze: Creatives marketplace and can be attached to direct talent invitations.
+                Published roles appear immediately on the Zë | Creatives Studio marketplace and can be attached to direct talent invitations.
               </p>
+
+              {jobFormError && (
+                <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                  {jobFormError}
+                </div>
+              )}
 
               <form onSubmit={handleSaveJob} className="space-y-4">
                 <Input
@@ -2896,10 +2976,11 @@ export default function ClientDashboardPage() {
                       onChange={(e) => setJobFormExperience(e.target.value)}
                       className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
-                      <option value="junior">Junior (1-2 yrs)</option>
+                      <option value="entry">Entry / Junior (0-2 yrs)</option>
                       <option value="mid">Mid-Level (3-5 yrs)</option>
                       <option value="senior">Senior (5-8 yrs)</option>
                       <option value="lead">Lead / Principal (8+ yrs)</option>
+                      <option value="executive">Executive / Director</option>
                     </select>
                   </div>
                 </div>
@@ -2916,7 +2997,7 @@ export default function ClientDashboardPage() {
                     >
                       <option value="remote">Remote</option>
                       <option value="hybrid">Hybrid</option>
-                      <option value="onsite">On-Site</option>
+                      <option value="on_site">On-Site</option>
                     </select>
                   </div>
 
@@ -2930,9 +3011,11 @@ export default function ClientDashboardPage() {
                       className="w-full rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] px-4 py-3 text-sm text-[#171526] outline-none"
                     >
                       <option value="full_time">Full-Time</option>
+                      <option value="part_time">Part-Time</option>
                       <option value="contract">Contract</option>
                       <option value="freelance">Freelance / Project</option>
-                      <option value="part_time">Part-Time</option>
+                      <option value="internship">Internship</option>
+                      <option value="commission">Commission / One-Off</option>
                     </select>
                   </div>
                 </div>
@@ -3490,6 +3573,95 @@ export default function ClientDashboardPage() {
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Celebratory Job Created Confirmation Modal */}
+        {createdJobConfirmation && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="glass-panel-strong rounded-3xl max-w-md w-full p-7 sm:p-8 shadow-2xl border border-emerald-200 text-center space-y-5">
+              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
+                <CheckCircle2 className="w-9 h-9" />
+              </div>
+
+              <div>
+                <Badge variant={createdJobConfirmation.status === "active" ? "success" : "secondary"} size="sm">
+                  {createdJobConfirmation.status === "active"
+                    ? "LIVE ON MARKETPLACE"
+                    : "SAVED AS DRAFT"}
+                </Badge>
+                <h3 className="text-2xl font-extrabold text-[#171526] mt-2">
+                  {createdJobConfirmation.status === "active"
+                    ? "Job Created & Published!"
+                    : "Job Saved as Draft!"}
+                </h3>
+                <p className="text-xs text-[#77738D] mt-1.5">
+                  {createdJobConfirmation.status === "active"
+                    ? "Your opportunity is now live on Zë | Creatives Studio and ready to receive applications from vetted creatives."
+                    : "Your draft role is saved securely. You can publish it live anytime from your posted roles tab."}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EAE1FF] text-left space-y-2 text-xs">
+                <p className="font-extrabold text-[#171526] text-sm">
+                  {createdJobConfirmation.title}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 text-[#77738D]">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-[#7952F5]" />
+                    {createdJobConfirmation.location}
+                  </span>
+                  <span>•</span>
+                  <span className="font-semibold text-[#171526]">
+                    {createdJobConfirmation.arrangement}
+                  </span>
+                </div>
+                <p className="font-extrabold text-emerald-700">
+                  {createdJobConfirmation.compensation}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2.5 pt-1">
+                {createdJobConfirmation.id &&
+                  createdJobConfirmation.status === "active" && (
+                    <Link
+                      href={`/jobs/${createdJobConfirmation.id}`}
+                      onClick={() => setCreatedJobConfirmation(null)}
+                    >
+                      <Button className="w-full rounded-full bg-[#7952F5] hover:bg-[#5F3BD9]">
+                        <ExternalLink className="w-4 h-4 mr-1.5" />
+                        View Live Opportunity
+                      </Button>
+                    </Link>
+                  )}
+                <Button
+                  variant={
+                    createdJobConfirmation.id &&
+                    createdJobConfirmation.status === "active"
+                      ? "outline"
+                      : "primary"
+                  }
+                  onClick={() => {
+                    setCreatedJobConfirmation(null);
+                    setActiveTab("jobs");
+                  }}
+                  className="w-full rounded-full"
+                >
+                  Go to My Posted Roles
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCreatedJobConfirmation(null);
+                    openCreateJobModal();
+                  }}
+                  className="rounded-full text-[#7952F5]"
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Post Another Role
+                </Button>
+              </div>
             </div>
           </div>
         )}

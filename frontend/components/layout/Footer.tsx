@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Globe, Mail, Share2, Compass, ShieldCheck } from "lucide-react";
+import { Globe, Mail, Phone, Share2, Compass, ShieldCheck } from "lucide-react";
 import { ZeLogo } from "@/components/ui/ZeLogo";
+import { SERVICES_BY_ZE_CONTACT } from "@/lib/servicesByZe";
 
 const footerLinks = {
   Discover: [
@@ -57,7 +58,11 @@ export function Footer() {
                   { Icon: Globe, href: "/", label: "Platform" },
                   { Icon: Share2, href: "/creatives", label: "Creatives" },
                   { Icon: Compass, href: "/jobs", label: "Opportunities" },
-                  { Icon: Mail, href: "/sign-in", label: "Sign In" },
+                  {
+                    Icon: Mail,
+                    href: `mailto:${SERVICES_BY_ZE_CONTACT.email}`,
+                    label: "Email Zë",
+                  },
                 ].map(({ Icon, href, label }) => (
                   <Link
                     key={label}
@@ -83,6 +88,23 @@ export function Footer() {
               ))}
             </div>
 
+            <div className="border-t border-[#EAE1FF] pt-2 pb-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] font-semibold text-[#77738D]">
+              <a
+                href={`mailto:${SERVICES_BY_ZE_CONTACT.email}`}
+                className="inline-flex items-center gap-1 hover:text-[#7952F5]"
+              >
+                <Mail className="w-3 h-3 text-[#7952F5]" />
+                {SERVICES_BY_ZE_CONTACT.email}
+              </a>
+              <a
+                href={SERVICES_BY_ZE_CONTACT.phoneHref}
+                className="inline-flex items-center gap-1 hover:text-[#7952F5]"
+              >
+                <Phone className="w-3 h-3 text-[#7952F5]" />
+                {SERVICES_BY_ZE_CONTACT.phone}
+              </a>
+            </div>
+
             <div className="border-t border-[#EAE1FF] pt-2.5 flex items-center justify-between gap-2 text-[10px] text-[#77738D]">
               <p>© {new Date().getFullYear()} Zë | Creatives Studio</p>
               <p className="font-semibold text-[#7952F5]">Vetted Talent</p>
@@ -101,16 +123,36 @@ export function Footer() {
                   Africa&apos;s curated creative talent hub connecting vetted creatives
                   and visionary studios through verified credentials.
                 </p>
-                <div className="flex items-center gap-2 text-[11px] font-semibold text-[#7952F5] mb-5">
+                <div className="flex items-center gap-2 text-[11px] font-semibold text-[#7952F5] mb-4">
                   <ShieldCheck className="w-4 h-4" />
                   <span>Every Creative &amp; Client is manually vetted</span>
+                </div>
+                <div className="space-y-1.5 mb-5 text-xs font-semibold text-[#171526]">
+                  <a
+                    href={`mailto:${SERVICES_BY_ZE_CONTACT.email}`}
+                    className="flex items-center gap-2 hover:text-[#7952F5] transition-colors"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-[#7952F5] shrink-0" />
+                    <span>{SERVICES_BY_ZE_CONTACT.email}</span>
+                  </a>
+                  <a
+                    href={SERVICES_BY_ZE_CONTACT.phoneHref}
+                    className="flex items-center gap-2 hover:text-[#7952F5] transition-colors"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[#7952F5] shrink-0" />
+                    <span>{SERVICES_BY_ZE_CONTACT.phone}</span>
+                  </a>
                 </div>
                 <div className="flex gap-2.5">
                   {[
                     { Icon: Globe, href: "/", label: "Platform" },
                     { Icon: Share2, href: "/creatives", label: "Creatives" },
                     { Icon: Compass, href: "/jobs", label: "Opportunities" },
-                    { Icon: Mail, href: "/sign-in", label: "Sign In" },
+                    {
+                      Icon: Mail,
+                      href: `mailto:${SERVICES_BY_ZE_CONTACT.email}`,
+                      label: "Email Zë",
+                    },
                   ].map(({ Icon, href, label }) => (
                     <Link
                       key={label}
