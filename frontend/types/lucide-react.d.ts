@@ -91,6 +91,10 @@ declare module "lucide-react" {
   export const Scissors: LucideIcon;
   export const Target: LucideIcon;
   export const CreditCard: LucideIcon;
+  export const Banknote: LucideIcon;
+  export const Wallet: LucideIcon;
+  export const Handshake: LucideIcon;
+  export const Landmark: LucideIcon;
   export const UserPlus: LucideIcon;
   export const ThumbsUp: LucideIcon;
   export const RefreshCw: LucideIcon;

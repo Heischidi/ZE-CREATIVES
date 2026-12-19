@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: Optional[str] = None
     GOOGLE_CLIENT_SECRET: Optional[str] = None
 
+    # Paystack Payments
+    PAYSTACK_SECRET_KEY: Optional[str] = None
+    PAYSTACK_PUBLIC_KEY: Optional[str] = None
+    PAYSTACK_AUTO_DISBURSE_WORK_FUNDS: bool = False
+
     # Rate limiting
     RATE_LIMIT_PER_MINUTE: int = 60
 
@@ -122,6 +127,8 @@ class Settings(BaseSettings):
             "S3_REGION",
             "GOOGLE_CLIENT_ID",
             "GOOGLE_CLIENT_SECRET",
+            "PAYSTACK_SECRET_KEY",
+            "PAYSTACK_PUBLIC_KEY",
         ):
             val = getattr(self, attr, None)
             if isinstance(val, str):

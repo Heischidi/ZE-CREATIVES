@@ -38,4 +38,10 @@ services:
         sync: false
       - key: SMTP_PASSWORD
         sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: PAYSTACK_PUBLIC_KEY
+        sync: false
+      - key: PAYSTACK_AUTO_DISBURSE_WORK_FUNDS
+        value: "false"
 

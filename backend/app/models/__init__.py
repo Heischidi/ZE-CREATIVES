@@ -241,6 +241,13 @@ class CreativeProfile(Base):
     youtube_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     other_links: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
+    # Payout bank details (for Paystack Work Funds / Main Pay transfers)
+    payout_bank_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    payout_bank_code: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    payout_account_number: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    payout_account_name: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    paystack_recipient_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
 
@@ -783,3 +790,55 @@ class CommunityPostComment(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     post: Mapped["CommunityPost"] = relationship(back_populates="comments")
+
+
+# ─────────────────────────────────────────────
+# PROJECT AGREEMENTS & PAYSTACK TWO-STREAM PAYMENTS
+# ─────────────────────────────────────────────
+
+class ProjectAgreement(Base):
+    __tablename__ = "project_agreements"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("conversations.id"), nullable=False, index=True
+    )
+    client_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    creative_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    proposed_by_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    deliverables: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    currency: Mapped[str] = mapped_column(String(10), default="NGN")
+    work_funds_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    main_pay_amount: Mapped[float] = mapped_column(Float, default=0.0)
+
+    client_agreed: Mapped[bool] = mapped_column(Boolean, default=False)
+    client_agreed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    creative_agreed: Mapped[bool] = mapped_column(Boolean, default=False)
+    creative_agreed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Status: awaiting_counterparty | mutually_agreed | in_progress | completed | cancelled
+    status: Mapped[str] = mapped_column(String(40), default="awaiting_counterparty", index=True)
+    super_admin_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Separate Work Funds stream (project funding sent directly to creative's account)
+    work_funds_status: Mapped[str] = mapped_column(String(40), default="unpaid")
+    work_funds_paystack_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, index=True)
+    work_funds_paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    work_funds_transfer_code: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    work_funds_disbursed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Separate Main Pay stream (creative's service fee / compensation)
+    main_pay_status: Mapped[str] = mapped_column(String(40), default="unpaid")
+    main_pay_paystack_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True, index=True)
+    main_pay_paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    main_pay_transfer_code: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    main_pay_disbursed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    admin_notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, onupdate=now_utc)
+
+    client_user: Mapped["User"] = relationship(foreign_keys=[client_user_id])
+    creative_user: Mapped["User"] = relationship(foreign_keys=[creative_user_id])

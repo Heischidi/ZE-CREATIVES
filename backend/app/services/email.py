@@ -312,6 +312,74 @@ class EmailService:
         html = self._layout(heading, "Zë | Creatives Studio Vetting Team", body)
         return await self._send(to_email, subject, html)
 
+    async def send_agreement_super_admin_notification(
+        self,
+        to_email: str,
+        project_title: str,
+        deliverables: Optional[str],
+        client_name: str,
+        client_org: Optional[str],
+        client_email: str,
+        creative_name: str,
+        creative_email: str,
+        creative_member_id: Optional[str],
+        work_funds_amount: float,
+        main_pay_amount: float,
+        currency: str = "NGN",
+    ) -> bool:
+        symbol = "₦" if currency.upper() == "NGN" else f"{currency.upper()} "
+        safe_title = escape(project_title or "Project Agreement")
+        safe_deliverables = escape(deliverables or "Agreed directly in chat thread.")
+        safe_client = escape(client_name)
+        safe_org = escape(client_org or "")
+        safe_client_email = escape(client_email)
+        safe_creative = escape(creative_name)
+        safe_creative_email = escape(creative_email)
+        safe_member_id = escape(creative_member_id or "—")
+        total = (work_funds_amount or 0.0) + (main_pay_amount or 0.0)
+        admin_url = f"{settings.frontend_url}/admin"
+
+        subject = f"New Mutual Agreement: {project_title} — {client_name} & {creative_name}"
+        content = f"""
+        <div style="display:inline-block;background:#ECFDF5;border:1px solid #A7F3D0;color:#065F46;font-size:12px;font-weight:700;padding:4px 12px;border-radius:999px;margin-bottom:14px;">
+          Mutual Agreement Confirmed
+        </div>
+        <p style="margin-top:0;">A client and creative on <strong>Zë | Creatives Studio</strong> have both clicked <strong>Agreed</strong> on their project terms and are ready for two-stream Paystack payments.</p>
+
+        <div style="background:#FCFAFF;border:1px solid #EAE1FF;border-radius:16px;padding:18px;margin:18px 0;">
+          <p style="margin:0 0 6px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#7952F5;">Project Terms</p>
+          <p style="margin:0 0 8px;font-size:16px;font-weight:800;color:#171526;">{safe_title}</p>
+          <p style="margin:0;font-size:13px;color:#77738D;">{safe_deliverables}</p>
+        </div>
+
+        <table style="width:100%;border-collapse:separate;border-spacing:10px 0;margin:16px -10px;">
+          <tr>
+            <td style="width:50%;background:#F4F0FF;border:1px solid #EAE1FF;border-radius:14px;padding:14px;vertical-align:top;">
+              <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#7952F5;text-transform:uppercase;">Work Funds (Direct)</p>
+              <p style="margin:0;font-size:18px;font-weight:800;color:#171526;">{symbol}{work_funds_amount:,.0f}</p>
+              <p style="margin:4px 0 0;font-size:11px;color:#77738D;">Project funding for creative account</p>
+            </td>
+            <td style="width:50%;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:14px;vertical-align:top;">
+              <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#047857;text-transform:uppercase;">Main Pay (Service Fee)</p>
+              <p style="margin:0;font-size:18px;font-weight:800;color:#171526;">{symbol}{main_pay_amount:,.0f}</p>
+              <p style="margin:4px 0 0;font-size:11px;color:#77738D;">Creative compensation (separate)</p>
+            </td>
+          </tr>
+        </table>
+        <p style="text-align:right;font-size:13px;font-weight:700;color:#171526;margin:6px 0 18px;">Combined Total: {symbol}{total:,.0f}</p>
+
+        <div style="background:#FFFFFF;border:1px solid #EAE1FF;border-radius:14px;padding:16px;margin:16px 0;font-size:13px;">
+          <p style="margin:0 0 6px;"><strong>Client:</strong> {safe_client}{f' ({safe_org})' if safe_org else ''} — {safe_client_email}</p>
+          <p style="margin:0;"><strong>Creative:</strong> {safe_creative} (ID: {safe_member_id}) — {safe_creative_email}</p>
+        </div>
+
+        <p style="text-align:center;margin:24px 0 4px;">
+          <a href="{admin_url}" style="display:inline-block;background:linear-gradient(135deg,#7952F5,#9B55FF);color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;padding:12px 26px;border-radius:999px;">Open Agreements &amp; Payments Console</a>
+        </p>
+        """
+        html = self._layout("New Project Agreement", "Super Admin Payment Alert", content)
+        return await self._send(to_email, subject, html)
+
     async def send_test_email(self, to_email: str) -> bool:
         subject = "Zë | Creatives Studio — Email Delivery Test"
         content = f"""

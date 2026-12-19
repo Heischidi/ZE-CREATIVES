@@ -39,6 +39,10 @@ import {
   Trash2,
   MessageSquare,
   Heart,
+  Banknote,
+  Wallet,
+  CreditCard,
+  Handshake,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -63,7 +67,9 @@ import {
   clientApplicationApi,
   publicApi,
   communityApi,
+  paymentsApi,
 } from "@/lib/api";
+import type { ProjectAgreementData } from "@/components/messaging/ConversationAgreementBar";
 import { getCurrencySymbol } from "@/lib/currency";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -297,6 +303,7 @@ type AdminTab =
   | "statistics"
   | "creative_vetting"
   | "client_vetting"
+  | "agreements_payments"
   | "creatives_roster"
   | "clients_roster"
   | "jobs_moderation"
@@ -343,6 +350,11 @@ const SECTION_META: Record<AdminTab, { title: string; subtitle: string }> = {
     title: "Blog Moderation",
     subtitle:
       "Review community write-ups and comments, and remove any harmful or inappropriate content.",
+  },
+  agreements_payments: {
+    title: "Agreements & Paystack Payments",
+    subtitle:
+      "Track mutually agreed client-creative deals and disburse separate Work Funds and Main Pay via Paystack.",
   },
   system_brain: {
     title: "Governance & Audit Logs",
@@ -447,6 +459,16 @@ export default function AdminDashboardPage() {
     Record<string, CommunityCommentModerationItem[]>
   >({});
   const [loadingBlogCommentsId, setLoadingBlogCommentsId] = useState<string | null>(null);
+  const [agreementsList, setAgreementsList] = useState<ProjectAgreementData[]>([]);
+  const [agreementsSummary, setAgreementsSummary] = useState({
+    total: 0,
+    mutually_agreed: 0,
+    pending_disbursement: 0,
+    work_funds_volume: 0,
+    main_pay_volume: 0,
+  });
+  const [paystackConfigured, setPaystackConfigured] = useState(false);
+  const [disbursingKey, setDisbursingKey] = useState<string | null>(null);
 
   // Filters & search
   const [creativeStatusFilter, setCreativeStatusFilter] = useState<string>("all");
@@ -531,6 +553,7 @@ export default function AdminDashboardPage() {
         auditRes,
         annRes,
         blogRes,
+        agreementsRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         creativeApplicationApi.list({ per_page: 100 }),
@@ -541,6 +564,7 @@ export default function AdminDashboardPage() {
         adminApi.getAuditLogs({ per_page: 50 }),
         adminApi.listAnnouncements(),
         communityApi.listPosts({ per_page: 100, sort: "latest" }),
+        paymentsApi.adminListAgreements(),
       ]);
 
       if (dashRes.status === "fulfilled" && dashRes.value.data) {
@@ -569,6 +593,12 @@ export default function AdminDashboardPage() {
       }
       if (blogRes.status === "fulfilled" && Array.isArray(blogRes.value.data?.items)) {
         setBlogPosts(blogRes.value.data.items);
+      }
+      if (agreementsRes.status === "fulfilled" && agreementsRes.value.data) {
+        const d = agreementsRes.value.data;
+        setAgreementsList(Array.isArray(d.items) ? d.items : []);
+        if (d.summary) setAgreementsSummary(d.summary);
+        setPaystackConfigured(Boolean(d.paystack_configured));
       }
     } finally {
       setIsLoading(false);
@@ -1062,6 +1092,14 @@ export default function AdminDashboardPage() {
       badge: blogPosts.length,
       showZeroBadge: true,
       section: "Directory & Rosters",
+    },
+    {
+      id: "agreements_payments",
+      label: "Agreements & Pay",
+      icon: Handshake,
+      badge: agreementsSummary.pending_disbursement || agreementsSummary.mutually_agreed,
+      showZeroBadge: true,
+      section: "Payments & Agreements",
     },
     {
       id: "system_brain",
@@ -3082,6 +3120,342 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════════════
+              TAB: AGREEMENTS & TWO-STREAM PAYSTACK PAYMENTS
+             ═══════════════════════════════════════════════════════════════════ */}
+          {activeTab === "agreements_payments" && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Total Agreements</p>
+                    <Handshake className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#171526] mt-2">
+                    {agreementsSummary.total}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                    {agreementsSummary.mutually_agreed} mutually agreed
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Pending Disbursement</p>
+                    <CreditCard className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-amber-700 mt-2">
+                    {agreementsSummary.pending_disbursement}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    Paid streams ready to send
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Work Funds Volume</p>
+                    <Wallet className="w-4 h-4 text-[#7952F5]" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-[#7952F5] mt-2">
+                    ₦{Number(agreementsSummary.work_funds_volume || 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    Direct project funding
+                  </p>
+                </GlassCard>
+
+                <GlassCard variant="strong" className="p-5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-[#77738D] font-semibold">Main Pay Volume</p>
+                    <Banknote className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <p className="text-2xl font-extrabold text-emerald-700 mt-2">
+                    ₦{Number(agreementsSummary.main_pay_volume || 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-[#77738D] mt-1">
+                    {paystackConfigured ? "Paystack Connected" : "Add Paystack Keys in Render"}
+                  </p>
+                </GlassCard>
+              </div>
+
+              {!paystackConfigured && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-extrabold">Paystack Keys Not Configured Yet</p>
+                    <p className="mt-0.5">
+                      Add <code className="font-bold">PAYSTACK_SECRET_KEY</code> and{" "}
+                      <code className="font-bold">PAYSTACK_PUBLIC_KEY</code> in Render environment variables to enable live Paystack checkout and transfers. Manual disbursement tracking works immediately.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {agreementsList.length === 0 ? (
+                <GlassCard variant="strong" className="p-12 text-center">
+                  <Handshake className="w-8 h-8 text-[#7952F5] mx-auto mb-3" />
+                  <h3 className="text-base font-extrabold text-[#171526]">
+                    No client-creative agreements yet
+                  </h3>
+                  <p className="text-xs text-[#77738D] max-w-md mx-auto mt-1">
+                    Whenever a client and creative both press &ldquo;Agreed&rdquo; at the top of their chat thread, their deal and payment streams appear here automatically.
+                  </p>
+                </GlassCard>
+              ) : (
+                <div className="space-y-4">
+                  {agreementsList.map((ag) => {
+                    const wfKeyPs = `${ag.id}:work_funds:paystack`;
+                    const wfKeyMn = `${ag.id}:work_funds:manual`;
+                    const mpKeyPs = `${ag.id}:main_pay:paystack`;
+                    const mpKeyMn = `${ag.id}:main_pay:manual`;
+
+                    const handleDisburse = async (
+                      payment_type: "work_funds" | "main_pay",
+                      mode: "paystack" | "manual"
+                    ) => {
+                      const k = `${ag.id}:${payment_type}:${mode}`;
+                      setDisbursingKey(k);
+                      try {
+                        const res = await paymentsApi.adminDisburseAgreement(ag.id, {
+                          payment_type,
+                          mode,
+                        });
+                        notify(res.data?.message || "Payment disbursed.", undefined, "success");
+                        await fetchAllAdminData();
+                      } catch (err: any) {
+                        notify(
+                          err?.response?.data?.detail || "Could not disburse payment.",
+                          undefined,
+                          "warning"
+                        );
+                      } finally {
+                        setDisbursingKey(null);
+                      }
+                    };
+
+                    const handleComplete = async () => {
+                      setDisbursingKey(`${ag.id}:complete`);
+                      try {
+                        const res = await paymentsApi.adminCompleteAgreement(ag.id);
+                        notify(res.data?.message || "Agreement marked completed.", undefined, "success");
+                        await fetchAllAdminData();
+                      } catch (err: any) {
+                        notify(
+                          err?.response?.data?.detail || "Could not mark agreement completed.",
+                          undefined,
+                          "warning"
+                        );
+                      } finally {
+                        setDisbursingKey(null);
+                      }
+                    };
+
+                    return (
+                      <GlassCard key={ag.id} variant="strong" className="p-6 space-y-4">
+                        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-base font-extrabold text-[#171526]">
+                                {ag.title}
+                              </h3>
+                              <Badge
+                                variant={
+                                  ag.status === "completed" || ag.status === "mutually_agreed"
+                                    ? "success"
+                                    : ag.status === "in_progress"
+                                    ? "secondary"
+                                    : "warning"
+                                }
+                                size="sm"
+                              >
+                                {ag.status.replace(/_/g, " ").toUpperCase()}
+                              </Badge>
+                            </div>
+                            {ag.deliverables && (
+                              <p className="text-xs text-[#77738D] mt-1 max-w-2xl">
+                                {ag.deliverables}
+                              </p>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 text-xs">
+                              <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                                  Client
+                                </p>
+                                <p className="font-extrabold text-[#171526]">
+                                  {ag.client?.name}
+                                  {ag.client?.organisation_name
+                                    ? ` (${ag.client.organisation_name})`
+                                    : ""}
+                                </p>
+                                <p className="text-[#77738D]">{ag.client?.email}</p>
+                              </div>
+                              <div className="p-3 rounded-xl bg-[#FCFAFF] border border-[#EAE1FF]">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-[#77738D]">
+                                  Creative &amp; Payout Bank
+                                </p>
+                                <p className="font-extrabold text-[#171526]">
+                                  {ag.creative?.name}
+                                  {ag.creative?.member_id ? ` • ${ag.creative.member_id}` : ""}
+                                </p>
+                                <p className="text-[#77738D]">{ag.creative?.email}</p>
+                                {ag.creative?.has_payout_account ? (
+                                  <p className="text-emerald-700 font-semibold mt-1">
+                                    {ag.creative.payout_bank_name} — {ag.creative.payout_account_number} ({ag.creative.payout_account_name})
+                                  </p>
+                                ) : (
+                                  <p className="text-amber-700 font-semibold mt-1">
+                                    No payout bank account saved yet
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-2 shrink-0">
+                            <p className="text-xs font-semibold text-[#77738D]">
+                              Combined Total
+                            </p>
+                            <p className="text-xl font-extrabold text-[#171526]">
+                              ₦{Number(ag.total_amount || 0).toLocaleString()}
+                            </p>
+                            {ag.status !== "completed" && ag.status !== "awaiting_counterparty" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={disbursingKey !== null}
+                                onClick={handleComplete}
+                                className="rounded-full"
+                              >
+                                Mark Completed
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {/* Work Funds Panel */}
+                          <div className="p-4 rounded-2xl bg-[#F4F0FF]/60 border border-[#EAE1FF] space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
+                                <Wallet className="w-4 h-4" /> Work Funds (Direct)
+                              </span>
+                              <Badge
+                                variant={
+                                  ag.work_funds_status === "disbursed"
+                                    ? "success"
+                                    : ag.work_funds_status === "paid"
+                                    ? "secondary"
+                                    : ag.work_funds_status === "not_required"
+                                    ? "neutral"
+                                    : "warning"
+                                }
+                                size="sm"
+                              >
+                                {ag.work_funds_status.replace(/_/g, " ").toUpperCase()}
+                              </Badge>
+                            </div>
+                            <p className="text-lg font-extrabold text-[#171526]">
+                              ₦{Number(ag.work_funds_amount || 0).toLocaleString()}
+                            </p>
+                            {ag.work_funds_paystack_ref && (
+                              <p className="text-[11px] text-[#77738D]">
+                                Ref: <code className="font-semibold">{ag.work_funds_paystack_ref}</code>
+                              </p>
+                            )}
+                            {ag.work_funds_transfer_code && (
+                              <p className="text-[11px] text-emerald-700 font-semibold">
+                                Transfer: <code>{ag.work_funds_transfer_code}</code>
+                              </p>
+                            )}
+                            {ag.work_funds_status === "paid" && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <Button
+                                  size="sm"
+                                  disabled={disbursingKey !== null}
+                                  onClick={() => handleDisburse("work_funds", "paystack")}
+                                  className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white"
+                                >
+                                  {disbursingKey === wfKeyPs ? "Sending..." : "Disburse via Paystack"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={disbursingKey !== null}
+                                  onClick={() => handleDisburse("work_funds", "manual")}
+                                  className="rounded-full"
+                                >
+                                  {disbursingKey === wfKeyMn ? "Saving..." : "Mark Disbursed"}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Main Pay Panel */}
+                          <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                                <Banknote className="w-4 h-4" /> Main Pay (Service Fee)
+                              </span>
+                              <Badge
+                                variant={
+                                  ag.main_pay_status === "disbursed"
+                                    ? "success"
+                                    : ag.main_pay_status === "paid"
+                                    ? "secondary"
+                                    : ag.main_pay_status === "not_required"
+                                    ? "neutral"
+                                    : "warning"
+                                }
+                                size="sm"
+                              >
+                                {ag.main_pay_status.replace(/_/g, " ").toUpperCase()}
+                              </Badge>
+                            </div>
+                            <p className="text-lg font-extrabold text-[#171526]">
+                              ₦{Number(ag.main_pay_amount || 0).toLocaleString()}
+                            </p>
+                            {ag.main_pay_paystack_ref && (
+                              <p className="text-[11px] text-[#77738D]">
+                                Ref: <code className="font-semibold">{ag.main_pay_paystack_ref}</code>
+                              </p>
+                            )}
+                            {ag.main_pay_transfer_code && (
+                              <p className="text-[11px] text-emerald-700 font-semibold">
+                                Transfer: <code>{ag.main_pay_transfer_code}</code>
+                              </p>
+                            )}
+                            {ag.main_pay_status === "paid" && (
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <Button
+                                  size="sm"
+                                  disabled={disbursingKey !== null}
+                                  onClick={() => handleDisburse("main_pay", "paystack")}
+                                  className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                                >
+                                  {disbursingKey === mpKeyPs ? "Sending..." : "Disburse via Paystack"}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={disbursingKey !== null}
+                                  onClick={() => handleDisburse("main_pay", "manual")}
+                                  className="rounded-full"
+                                >
+                                  {disbursingKey === mpKeyMn ? "Saving..." : "Mark Disbursed"}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </GlassCard>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

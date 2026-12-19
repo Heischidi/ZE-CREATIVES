@@ -30,6 +30,11 @@ async def lifespan(app: FastAPI):
     for ddl in (
         "ALTER TABLE creative_applications ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)",
         "ALTER TABLE client_applications ADD COLUMN IF NOT EXISTS hashed_password VARCHAR(255)",
+        "ALTER TABLE creative_profiles ADD COLUMN IF NOT EXISTS payout_bank_name VARCHAR(120)",
+        "ALTER TABLE creative_profiles ADD COLUMN IF NOT EXISTS payout_bank_code VARCHAR(30)",
+        "ALTER TABLE creative_profiles ADD COLUMN IF NOT EXISTS payout_account_number VARCHAR(20)",
+        "ALTER TABLE creative_profiles ADD COLUMN IF NOT EXISTS payout_account_name VARCHAR(200)",
+        "ALTER TABLE creative_profiles ADD COLUMN IF NOT EXISTS paystack_recipient_code VARCHAR(100)",
     ):
         try:
             async with engine.begin() as conn:

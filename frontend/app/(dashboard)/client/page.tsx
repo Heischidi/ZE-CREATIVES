@@ -45,6 +45,7 @@ import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { LocationSelector } from "@/components/ui/LocationSelector";
+import { ConversationAgreementBar } from "@/components/messaging/ConversationAgreementBar";
 import {
   DEFAULT_CURRENCY,
   SUPPORTED_CURRENCIES,
@@ -63,6 +64,7 @@ import {
   jobApplicationsApi,
   publicApi,
   messagingApi,
+  paymentsApi,
 } from "@/lib/api";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -484,6 +486,57 @@ export default function ClientDashboardPage() {
   useEffect(() => {
     if (mounted && isAuthenticated && user?.role === "client") {
       fetchWorkspaceData();
+    }
+  }, [mounted, isAuthenticated, user, fetchWorkspaceData]);
+
+  // Handle Paystack checkout callback (?tab=messages&conversation=...&paystack_ref=...)
+  useEffect(() => {
+    if (!mounted || !isAuthenticated || user?.role !== "client") return;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const convParam = params.get("conversation");
+    const paystackRef = params.get("paystack_ref") || params.get("reference");
+
+    if (tabParam === "messages") {
+      setActiveTab("messages");
+    }
+    if (convParam) {
+      setActiveConversationId(convParam);
+    }
+    if (paystackRef) {
+      setActiveTab("messages");
+      paymentsApi
+        .verifyPayment(paystackRef)
+        .then((res) => {
+          setNotice({
+            type: "success",
+            text:
+              res.data?.message ||
+              "Paystack payment verified and confirmed successfully!",
+          });
+          fetchWorkspaceData(true);
+        })
+        .catch((err) => {
+          const detail =
+            err?.response?.data?.detail ||
+            "Could not verify Paystack payment yet. Please refresh in a moment.";
+          setNotice({
+            type: "warning",
+            text: typeof detail === "string" ? detail : "Could not verify payment.",
+          });
+        })
+        .finally(() => {
+          params.delete("paystack_ref");
+          params.delete("reference");
+          params.delete("trxref");
+          const qs = params.toString();
+          window.history.replaceState(
+            {},
+            "",
+            qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+          );
+        });
     }
   }, [mounted, isAuthenticated, user, fetchWorkspaceData]);
 
@@ -2496,7 +2549,7 @@ export default function ClientDashboardPage() {
                   <div className="lg:col-span-8 flex flex-col justify-between bg-white">
                     {activeConversationId ? (
                       <>
-                        <div className="p-4 sm:p-5 border-b border-[#EAE1FF] flex items-center justify-between bg-[#FCFAFF]/40">
+                        <div className="p-4 sm:p-5 border-b border-[#EAE1FF] space-y-3 bg-[#FCFAFF]/40">
                           <div>
                             <h4 className="text-sm font-extrabold text-[#171526]">
                               {conversations.find(
@@ -2511,6 +2564,24 @@ export default function ClientDashboardPage() {
                               }
                             </p>
                           </div>
+                          <ConversationAgreementBar
+                            conversationId={activeConversationId}
+                            conversationSubject={
+                              conversations.find(
+                                (c) => c.id === activeConversationId
+                              )?.subject
+                            }
+                            counterpartyName={
+                              conversations.find(
+                                (c) => c.id === activeConversationId
+                              )?.other_participant?.name
+                            }
+                            userRole="client"
+                            onAgreementUpdated={() =>
+                              fetchMessagesForConversation(activeConversationId, true)
+                            }
+                            onNotify={(n) => setNotice(n)}
+                          />
                         </div>
 
                         <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[360px]">

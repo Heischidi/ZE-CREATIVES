@@ -45,6 +45,8 @@ import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
+import { CreativePayoutCard } from "@/components/creative/CreativePayoutCard";
+import { ConversationAgreementBar } from "@/components/messaging/ConversationAgreementBar";
 import { LocationSelector } from "@/components/ui/LocationSelector";
 import {
   DEFAULT_CURRENCY,
@@ -2135,19 +2137,40 @@ export default function CreativeDashboardPage() {
                     <div className="lg:col-span-8 flex flex-col justify-between bg-white">
                       {activeConversationId ? (
                         <>
-                          <div className="p-4 sm:p-5 border-b border-[#EAE1FF] bg-[#FCFAFF]/40">
-                            <h4 className="text-sm font-extrabold text-[#171526]">
-                              {conversations.find(
-                                (c) => c.id === activeConversationId
-                              )?.other_participant?.name || "Client Thread"}
-                            </h4>
-                            <p className="text-xs text-[#7952F5] font-semibold">
-                              {
+                          <div className="p-4 sm:p-5 border-b border-[#EAE1FF] space-y-3 bg-[#FCFAFF]/40">
+                            <div>
+                              <h4 className="text-sm font-extrabold text-[#171526]">
+                                {conversations.find(
+                                  (c) => c.id === activeConversationId
+                                )?.other_participant?.name || "Client Thread"}
+                              </h4>
+                              <p className="text-xs text-[#7952F5] font-semibold">
+                                {
+                                  conversations.find(
+                                    (c) => c.id === activeConversationId
+                                  )?.subject
+                                }
+                              </p>
+                            </div>
+                            <ConversationAgreementBar
+                              conversationId={activeConversationId}
+                              conversationSubject={
                                 conversations.find(
                                   (c) => c.id === activeConversationId
                                 )?.subject
                               }
-                            </p>
+                              counterpartyName={
+                                conversations.find(
+                                  (c) => c.id === activeConversationId
+                                )?.other_participant?.name
+                              }
+                              userRole="creative"
+                              onSetupPayoutAccount={() => setActiveTab("profile")}
+                              onAgreementUpdated={() =>
+                                fetchMessagesForConversation(activeConversationId, true)
+                              }
+                              onNotify={(n) => setNotice(n)}
+                            />
                           </div>
 
                           <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[340px]">
@@ -2413,7 +2436,7 @@ export default function CreativeDashboardPage() {
                     </form>
                   </div>
 
-                  {/* Right Column: QR Pass, Work Experience & Education CV Builder */}
+                  {/* Right Column: QR Pass, Payout Bank, Work Experience & Education CV Builder */}
                   <div className="lg:col-span-5 space-y-6">
                     {(profile?.user?.member_id || user?.member_id) && (
                       <CreativeQrCard
@@ -2425,6 +2448,8 @@ export default function CreativeDashboardPage() {
                         profileId={profile?.id}
                       />
                     )}
+
+                    <CreativePayoutCard onNotify={(n) => setNotice(n)} />
 
                     {/* Work Experience */}
                     <div className="rounded-3xl glass-panel p-6 space-y-4">

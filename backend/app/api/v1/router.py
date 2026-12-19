@@ -18,6 +18,7 @@ from app.api.v1 import (
     subscriptions,
     public,
     community,
+    payments,
 )
 
 api_router = APIRouter()
@@ -64,6 +65,9 @@ api_router.include_router(skills.router, prefix="/skills", tags=["Skills"])
 
 # Subscriptions
 api_router.include_router(subscriptions.router, prefix="/subscriptions", tags=["Subscriptions"])
+
+# Agreements & Two-Stream Paystack Payments
+api_router.include_router(payments.router, prefix="/payments", tags=["Payments & Agreements"])
 
 # Admin
 api_router.include_router(users.router, prefix="/users", tags=["User Management"])

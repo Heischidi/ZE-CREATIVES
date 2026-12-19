@@ -329,3 +329,51 @@ export const communityApi = {
   deleteComment: (postId: string, commentId: string) =>
     api.delete(`/community/posts/${postId}/comments/${commentId}`),
 };
+
+// ─── Agreements & Two-Stream Paystack Payments ────────────────────────────────
+export const paymentsApi = {
+  getConfig: () => api.get("/payments/config"),
+  listBanks: () => api.get("/payments/banks"),
+  resolveAccount: (account_number: string, bank_code: string) =>
+    api.get("/payments/resolve-account", {
+      params: { account_number, bank_code },
+    }),
+  getPayoutAccount: () => api.get("/payments/payout-account"),
+  savePayoutAccount: (data: {
+    bank_name: string;
+    bank_code: string;
+    account_number: string;
+    account_name: string;
+  }) => api.put("/payments/payout-account", data),
+  getConversationAgreement: (conversationId: string) =>
+    api.get(`/payments/conversations/${conversationId}/agreement`),
+  agreeOnConversation: (
+    conversationId: string,
+    data: {
+      title?: string;
+      deliverables?: string;
+      work_funds_amount?: number;
+      main_pay_amount?: number;
+      confirm_existing?: boolean;
+    }
+  ) => api.post(`/payments/conversations/${conversationId}/agree`, data),
+  initializePayment: (
+    agreementId: string,
+    payment_type: "work_funds" | "main_pay"
+  ) =>
+    api.post(`/payments/agreements/${agreementId}/initialize`, {
+      payment_type,
+    }),
+  verifyPayment: (reference: string) => api.post(`/payments/verify/${reference}`),
+  adminListAgreements: () => api.get("/payments/admin/agreements"),
+  adminDisburseAgreement: (
+    agreementId: string,
+    data: {
+      payment_type: "work_funds" | "main_pay";
+      mode: "paystack" | "manual";
+      notes?: string;
+    }
+  ) => api.post(`/payments/admin/agreements/${agreementId}/disburse`, data),
+  adminCompleteAgreement: (agreementId: string) =>
+    api.patch(`/payments/admin/agreements/${agreementId}/complete`),
+};
