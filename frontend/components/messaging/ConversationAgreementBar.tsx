@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Handshake,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
   X,
   ShieldCheck,
   Clock,
+  ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -117,33 +118,79 @@ export function ConversationAgreementBar({
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [titleInput, setTitleInput] = useState("");
   const [deliverablesInput, setDeliverablesInput] = useState("");
   const [workFundsInput, setWorkFundsInput] = useState("0");
   const [mainPayInput, setMainPayInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [payingStream, setPayingStream] = useState<"work_funds" | "main_pay" | null>(null);
+  const [payingStream, setPayingStream] = useState<
+    "work_funds" | "main_pay" | "both" | null
+  >(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const prevStatusRef = useRef<string | null>(null);
 
-  const loadAgreement = useCallback(async () => {
-    if (!conversationId) return;
-    try {
-      const res = await paymentsApi.getConversationAgreement(conversationId);
-      setAgreement(res.data?.agreement || null);
-      setPaystackConfigured(Boolean(res.data?.paystack_configured));
-      setCreativeHasPayout(Boolean(res.data?.creative_has_payout_account));
-      setPayoutSummary(res.data?.creative_payout_summary || null);
-    } catch {
-      setAgreement(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [conversationId]);
+  const loadAgreement = useCallback(
+    async (silent = false) => {
+      if (!conversationId) return;
+      try {
+        const res = await paymentsApi.getConversationAgreement(conversationId);
+        const nextAgreement: ProjectAgreementData | null =
+          res.data?.agreement || null;
+        const nextStatus = nextAgreement?.status || null;
 
+        // Auto-prompt client into Paystack checkout the moment agreement transitions to mutually_agreed
+        if (
+          userRole === "client" &&
+          prevStatusRef.current === "awaiting_counterparty" &&
+          nextStatus === "mutually_agreed" &&
+          nextAgreement &&
+          (nextAgreement.work_funds_status === "unpaid" ||
+            nextAgreement.main_pay_status === "unpaid")
+        ) {
+          setCheckoutError(null);
+          setIsCheckoutModalOpen(true);
+          onNotify?.({
+            type: "success",
+            text: "Both parties agreed! Proceed to Paystack payment below.",
+          });
+        }
+        prevStatusRef.current = nextStatus;
+
+        setAgreement(nextAgreement);
+        setPaystackConfigured(Boolean(res.data?.paystack_configured));
+        setCreativeHasPayout(Boolean(res.data?.creative_has_payout_account));
+        setPayoutSummary(res.data?.creative_payout_summary || null);
+      } catch {
+        if (!silent) setAgreement(null);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [conversationId, userRole, onNotify]
+  );
+
+  // Reset transition tracker when switching conversations
   useEffect(() => {
+    prevStatusRef.current = null;
+    setIsCheckoutModalOpen(false);
+    setCheckoutError(null);
     setLoading(true);
-    loadAgreement();
-  }, [loadAgreement]);
+    loadAgreement(false);
+  }, [conversationId, loadAgreement]);
+
+  // Live 5s polling while awaiting counterparty confirmation or payment
+  useEffect(() => {
+    if (!conversationId) return;
+    if (agreement?.status === "completed") return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadAgreement(true);
+      }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [conversationId, agreement?.status, loadAgreement]);
 
   const myAgreed = agreement
     ? userRole === "client"
@@ -155,6 +202,18 @@ export function ConversationAgreementBar({
     ["mutually_agreed", "in_progress", "completed"].includes(agreement.status);
   const awaitingMyConfirmation =
     agreement?.status === "awaiting_counterparty" && !myAgreed;
+  const workFundsUnpaid = Boolean(
+    agreement &&
+      agreement.work_funds_amount > 0 &&
+      agreement.work_funds_status === "unpaid"
+  );
+  const mainPayUnpaid = Boolean(
+    agreement &&
+      agreement.main_pay_amount > 0 &&
+      agreement.main_pay_status === "unpaid"
+  );
+  const hasUnpaidStream = workFundsUnpaid || mainPayUnpaid;
+  const canPayBoth = workFundsUnpaid && mainPayUnpaid;
 
   const openModal = () => {
     setLocalError(null);
@@ -224,13 +283,29 @@ export function ConversationAgreementBar({
       const res = await paymentsApi.agreeOnConversation(conversationId, {
         confirm_existing: true,
       });
-      setAgreement(res.data?.agreement || null);
+      const updatedAgreement: ProjectAgreementData | null =
+        res.data?.agreement || null;
+      if (updatedAgreement) {
+        prevStatusRef.current = updatedAgreement.status;
+      }
+      setAgreement(updatedAgreement);
       onNotify?.({
         type: "success",
         text:
           res.data?.message ||
           "Agreement confirmed! Super Admin has been notified.",
       });
+      // Immediately prompt the client into Paystack checkout once both parties agree
+      if (
+        userRole === "client" &&
+        res.data?.just_mutually_agreed &&
+        updatedAgreement &&
+        (updatedAgreement.work_funds_status === "unpaid" ||
+          updatedAgreement.main_pay_status === "unpaid")
+      ) {
+        setCheckoutError(null);
+        setIsCheckoutModalOpen(true);
+      }
       onAgreementUpdated?.();
     } catch (err: any) {
       const detail =
@@ -244,8 +319,11 @@ export function ConversationAgreementBar({
     }
   };
 
-  const handlePayWithPaystack = async (stream: "work_funds" | "main_pay") => {
+  const handlePayWithPaystack = async (
+    stream: "work_funds" | "main_pay" | "both"
+  ) => {
     if (!agreement) return;
+    setCheckoutError(null);
     setPayingStream(stream);
     try {
       const res = await paymentsApi.initializePayment(agreement.id, stream);
@@ -253,19 +331,21 @@ export function ConversationAgreementBar({
       if (authUrl) {
         window.location.href = authUrl;
       } else {
-        onNotify?.({
-          type: "warning",
-          text: "Paystack did not return a checkout link. Please try again.",
-        });
+        const msg =
+          "Paystack did not return a checkout link. Please try again.";
+        setCheckoutError(msg);
+        onNotify?.({ type: "warning", text: msg });
       }
     } catch (err: any) {
       const detail =
         err?.response?.data?.detail ||
         "Could not start Paystack checkout. Please try again.";
-      onNotify?.({
-        type: "warning",
-        text: typeof detail === "string" ? detail : "Could not start Paystack checkout.",
-      });
+      const msg =
+        typeof detail === "string"
+          ? detail
+          : "Could not start Paystack checkout.";
+      setCheckoutError(msg);
+      onNotify?.({ type: "warning", text: msg });
     } finally {
       setPayingStream(null);
     }
@@ -280,10 +360,26 @@ export function ConversationAgreementBar({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {!loading && isMutual ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Agreed
-            </span>
+            <>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Agreed
+              </span>
+              {userRole === "client" && hasUnpaidStream && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setCheckoutError(null);
+                    setIsCheckoutModalOpen(true);
+                  }}
+                  className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white shadow-sm"
+                >
+                  <CreditCard className="w-3.5 h-3.5 mr-1.5" />
+                  Proceed to Paystack Payment
+                  <ArrowRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              )}
+            </>
           ) : !loading && awaitingMyConfirmation ? (
             <Button
               size="sm"
@@ -498,6 +594,159 @@ export function ConversationAgreementBar({
               Note: Paystack checkout activates once the Super Admin adds live/test Paystack keys in Render.
             </p>
           )}
+        </div>
+      )}
+
+      {/* Proceed to Paystack Payment Modal (auto-opens once both parties agree) */}
+      {isCheckoutModalOpen && agreement && isMutual && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 space-y-5">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  Both Parties Agreed • Super Admin Notified
+                </span>
+                <h3 className="text-xl font-extrabold text-[#171526] mt-2">
+                  Proceed to Paystack Payment
+                </h3>
+                <p className="text-xs text-[#77738D] mt-0.5">
+                  {agreement.title}
+                  {agreement.deliverables ? ` — ${agreement.deliverables}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCheckoutModalOpen(false)}
+                className="p-1.5 rounded-full hover:bg-[#F4F0FF] text-[#77738D]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {checkoutError && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                {checkoutError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {/* Stream 1: Work Funds */}
+              {agreement.work_funds_amount > 0 && (
+                <div className="p-4 rounded-2xl bg-[#F4F0FF]/70 border border-[#EAE1FF] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
+                      <Wallet className="w-4 h-4" /> Work Funds (Direct Funding)
+                    </span>
+                    <Badge variant={streamBadge(agreement.work_funds_status).variant} size="sm">
+                      {streamBadge(agreement.work_funds_status).label}
+                    </Badge>
+                  </div>
+                  <p className="text-xl font-extrabold text-[#171526]">
+                    {formatNgn(agreement.work_funds_amount)}
+                  </p>
+                  <p className="text-[11px] text-[#77738D]">
+                    Sent directly to the creative&apos;s bank account so they can fund and execute the project.
+                  </p>
+                  {workFundsUnpaid && (
+                    <Button
+                      size="sm"
+                      disabled={payingStream !== null}
+                      onClick={() => handlePayWithPaystack("work_funds")}
+                      className="w-full rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white"
+                    >
+                      {payingStream === "work_funds" ? (
+                        <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <CreditCard className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      {payingStream === "work_funds"
+                        ? "Redirecting to Paystack..."
+                        : `Pay Work Funds (${formatNgn(agreement.work_funds_amount)})`}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {/* Stream 2: Main Pay */}
+              {agreement.main_pay_amount > 0 && (
+                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                      <Banknote className="w-4 h-4" /> Main Pay (Creative Fee)
+                    </span>
+                    <Badge variant={streamBadge(agreement.main_pay_status).variant} size="sm">
+                      {streamBadge(agreement.main_pay_status).label}
+                    </Badge>
+                  </div>
+                  <p className="text-xl font-extrabold text-[#171526]">
+                    {formatNgn(agreement.main_pay_amount)}
+                  </p>
+                  <p className="text-[11px] text-[#77738D]">
+                    The creative&apos;s service compensation, tracked separately from Work Funds.
+                  </p>
+                  {mainPayUnpaid && (
+                    <Button
+                      size="sm"
+                      disabled={payingStream !== null}
+                      onClick={() => handlePayWithPaystack("main_pay")}
+                      className="w-full rounded-full bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      {payingStream === "main_pay" ? (
+                        <RefreshCw className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <CreditCard className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      {payingStream === "main_pay"
+                        ? "Redirecting to Paystack..."
+                        : `Pay Main Pay (${formatNgn(agreement.main_pay_amount)})`}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {/* Pay Both Together CTA */}
+              {canPayBoth && (
+                <div className="pt-2 border-t border-[#EAE1FF] space-y-2">
+                  <Button
+                    size="md"
+                    disabled={payingStream !== null}
+                    onClick={() => handlePayWithPaystack("both")}
+                    className="w-full rounded-full bg-[#171526] hover:bg-[#7952F5] text-white"
+                  >
+                    {payingStream === "both" ? (
+                      <RefreshCw className="w-4 h-4 mr-1.5 animate-spin" />
+                    ) : (
+                      <CreditCard className="w-4 h-4 mr-1.5" />
+                    )}
+                    {payingStream === "both"
+                      ? "Redirecting to Paystack..."
+                      : `Pay Both Together via Paystack (${formatNgn(agreement.total_amount)})`}
+                  </Button>
+                  <p className="text-[10.5px] text-center text-[#77738D]">
+                    Work Funds and Main Pay stay tracked and disbursed as two separate streams.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {!paystackConfigured && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900">
+                Paystack keys are not configured on the server yet. Once added in Render, clicking any button above redirects straight to secure Paystack checkout.
+              </div>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-[#EAE1FF]">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsCheckoutModalOpen(false)}
+              >
+                Pay Later
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

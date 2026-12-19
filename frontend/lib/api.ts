@@ -359,7 +359,7 @@ export const paymentsApi = {
   ) => api.post(`/payments/conversations/${conversationId}/agree`, data),
   initializePayment: (
     agreementId: string,
-    payment_type: "work_funds" | "main_pay"
+    payment_type: "work_funds" | "main_pay" | "both"
   ) =>
     api.post(`/payments/agreements/${agreementId}/initialize`, {
       payment_type,

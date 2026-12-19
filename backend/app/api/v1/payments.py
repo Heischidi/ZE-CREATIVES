@@ -58,7 +58,7 @@ class AgreeRequest(BaseModel):
 
 
 class InitializePaymentRequest(BaseModel):
-    payment_type: Literal["work_funds", "main_pay"]
+    payment_type: Literal["work_funds", "main_pay", "both"]
 
 
 class DisbursePaymentRequest(BaseModel):
@@ -285,24 +285,32 @@ async def _mark_payment_paid_idempotent(
     now = datetime.now(timezone.utc)
     payment.status = PaymentStatus.COMPLETED
 
-    if ag and payment_type in ("work_funds", "main_pay"):
+    if ag and payment_type in ("work_funds", "main_pay", "both"):
         if payment_type == "work_funds":
             ag.work_funds_status = "paid"
             ag.work_funds_paid_at = now
             label = "Work Funds"
             amount = float(ag.work_funds_amount or 0.0)
-        else:
+        elif payment_type == "main_pay":
             ag.main_pay_status = "paid"
             ag.main_pay_paid_at = now
             label = "Main Pay"
             amount = float(ag.main_pay_amount or 0.0)
+        else:
+            ag.work_funds_status = "paid"
+            ag.work_funds_paid_at = now
+            ag.main_pay_status = "paid"
+            ag.main_pay_paid_at = now
+            label = "Work Funds & Main Pay"
+            amount = float((ag.work_funds_amount or 0.0) + (ag.main_pay_amount or 0.0))
 
         if ag.status == "mutually_agreed":
             ag.status = "in_progress"
 
-        # Optional automatic disbursement for Work Funds if enabled
+        # Optional automatic disbursement for Work Funds ONLY (Main Pay stays separate)
         if (
-            payment_type == "work_funds"
+            payment_type in ("work_funds", "both")
+            and float(ag.work_funds_amount or 0.0) > 0
             and settings.PAYSTACK_AUTO_DISBURSE_WORK_FUNDS
             and paystack_service.is_configured
         ):
@@ -314,7 +322,7 @@ async def _mark_payment_paid_idempotent(
                 try:
                     t_ref = f"ZE-TRF-WF-{secrets.token_hex(6).upper()}"
                     t_data = await paystack_service.initiate_transfer(
-                        amount_ngn=amount,
+                        amount_ngn=float(ag.work_funds_amount or 0.0),
                         recipient_code=cp.paystack_recipient_code,
                         reason=f"Work Funds: {ag.title}",
                         reference=t_ref,
@@ -326,6 +334,11 @@ async def _mark_payment_paid_idempotent(
                     logger.warning(f"[PAYSTACK] Auto-disburse work funds failed: {exc}")
 
         # Notify creative, client, and Super Admins
+        status_note = (
+            f"Work Funds: {ag.work_funds_status}, Main Pay: {ag.main_pay_status}."
+            if payment_type == "both"
+            else f"Status: {ag.work_funds_status if payment_type == 'work_funds' else ag.main_pay_status}."
+        )
         for uid, msg in (
             (
                 ag.client_user_id,
@@ -355,7 +368,7 @@ async def _mark_payment_paid_idempotent(
                     title=f"{label} Received ({_format_ngn(amount)})",
                     message=(
                         f"Client paid {label} for '{ag.title}' via Paystack (ref: {reference}). "
-                        f"Status: {ag.work_funds_status if payment_type == 'work_funds' else ag.main_pay_status}."
+                        f"{status_note}"
                     ),
                     data={"agreement_id": str(ag.id), "payment_type": payment_type, "reference": reference},
                 )
@@ -616,6 +629,7 @@ async def agree_on_conversation(
         if (is_client and ag.client_agreed) or (not is_client and ag.creative_agreed):
             return {
                 "message": "You have already agreed. Waiting for the other party to confirm.",
+                "just_mutually_agreed": False,
                 "agreement": _serialize_agreement(ag, cp, clp),
             }
 
@@ -634,7 +648,12 @@ async def agree_on_conversation(
             await _notify_agreement_mutually_confirmed(db, ag, client_user, creative_user, clp)
             await db.flush()
             return {
-                "message": "Agreement confirmed by both parties! Super Admin has been notified.",
+                "message": (
+                    "Agreement confirmed by both parties! Super Admin notified — proceed to Paystack payment."
+                    if is_client
+                    else "Agreement confirmed by both parties! Super Admin notified and client has been prompted to pay via Paystack."
+                ),
+                "just_mutually_agreed": True,
                 "agreement": _serialize_agreement(ag, cp, clp),
             }
 
@@ -718,6 +737,7 @@ async def agree_on_conversation(
 
     return {
         "message": f"Terms saved! Waiting for {other_user.first_name} to press Agreed.",
+        "just_mutually_agreed": False,
         "agreement": _serialize_agreement(ag, cp, clp),
     }
 
@@ -751,21 +771,41 @@ async def initialize_agreement_payment(
         )
 
     payment_type = payload.payment_type
+    wf_amt = float(ag.work_funds_amount or 0.0)
+    mp_amt = float(ag.main_pay_amount or 0.0)
+
     if payment_type == "work_funds":
-        amount = float(ag.work_funds_amount or 0.0)
+        amount = wf_amt
         stream_status = ag.work_funds_status
         label = "Work Funds"
         prefix = "ZE-WF"
-    else:
-        amount = float(ag.main_pay_amount or 0.0)
+        if amount <= 0:
+            raise HTTPException(status_code=400, detail="Work Funds is not required for this agreement.")
+        if stream_status in ("paid", "disbursed"):
+            raise HTTPException(status_code=400, detail="Work Funds has already been paid.")
+    elif payment_type == "main_pay":
+        amount = mp_amt
         stream_status = ag.main_pay_status
         label = "Main Pay"
         prefix = "ZE-MP"
-
-    if amount <= 0:
-        raise HTTPException(status_code=400, detail=f"{label} is not required for this agreement.")
-    if stream_status in ("paid", "disbursed"):
-        raise HTTPException(status_code=400, detail=f"{label} has already been paid.")
+        if amount <= 0:
+            raise HTTPException(status_code=400, detail="Main Pay is not required for this agreement.")
+        if stream_status in ("paid", "disbursed"):
+            raise HTTPException(status_code=400, detail="Main Pay has already been paid.")
+    else:
+        if wf_amt <= 0 or mp_amt <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Combined checkout requires both Work Funds and Main Pay amounts above ₦0.",
+            )
+        if ag.work_funds_status != "unpaid" or ag.main_pay_status != "unpaid":
+            raise HTTPException(
+                status_code=400,
+                detail="One or both payment streams have already been paid.",
+            )
+        amount = wf_amt + mp_amt
+        label = "Work Funds + Main Pay"
+        prefix = "ZE-ALL"
 
     if not paystack_service.is_configured:
         raise HTTPException(
@@ -789,6 +829,8 @@ async def initialize_agreement_payment(
                 "conversation_id": str(ag.conversation_id),
                 "payment_type": payment_type,
                 "label": label,
+                "work_funds_amount": wf_amt,
+                "main_pay_amount": mp_amt,
                 "project_title": ag.title,
                 "client_user_id": str(ag.client_user_id),
                 "creative_user_id": str(ag.creative_user_id),
@@ -810,6 +852,8 @@ async def initialize_agreement_payment(
                 "agreement_id": str(ag.id),
                 "conversation_id": str(ag.conversation_id),
                 "payment_type": payment_type,
+                "work_funds_amount": wf_amt,
+                "main_pay_amount": mp_amt,
                 "creative_user_id": str(ag.creative_user_id),
             },
         )
@@ -817,7 +861,10 @@ async def initialize_agreement_payment(
 
     if payment_type == "work_funds":
         ag.work_funds_paystack_ref = ref
+    elif payment_type == "main_pay":
+        ag.main_pay_paystack_ref = ref
     else:
+        ag.work_funds_paystack_ref = ref
         ag.main_pay_paystack_ref = ref
     await db.flush()
 
@@ -865,8 +912,15 @@ async def verify_payment(reference: str, db: DBSession, current_user: ActiveUser
     clp_res = await db.execute(
         select(ClientProfile).where(ClientProfile.user_id == ag.client_user_id)
     )
+    verified_label = (
+        "Work Funds & Main Pay"
+        if payment_type == "both"
+        else "Work Funds"
+        if payment_type == "work_funds"
+        else "Main Pay"
+    )
     return {
-        "message": f"{'Work Funds' if payment_type == 'work_funds' else 'Main Pay'} verified successfully!",
+        "message": f"{verified_label} verified successfully!",
         "payment_type": payment_type,
         "agreement": _serialize_agreement(ag, cp_res.scalar_one_or_none(), clp_res.scalar_one_or_none()),
     }
