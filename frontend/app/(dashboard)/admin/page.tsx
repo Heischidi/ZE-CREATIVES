@@ -1175,6 +1175,7 @@ export default function AdminDashboardPage() {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         banner={actionNoticeBanner}
+        hideFooter
         headerActions={
           <>
             <button

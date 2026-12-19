@@ -30,6 +30,7 @@ interface DashboardShellProps {
   sidebarFooter?: React.ReactNode;
   headerActions?: React.ReactNode;
   banner?: React.ReactNode;
+  hideFooter?: boolean;
   children: React.ReactNode;
 }
 
@@ -47,6 +48,7 @@ export function DashboardShell({
   sidebarFooter,
   headerActions,
   banner,
+  hideFooter = false,
   children,
 }: DashboardShellProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -262,7 +264,7 @@ export function DashboardShell({
           </div>
         </main>
 
-        <Footer />
+        {!hideFooter && <Footer />}
       </div>
 
       {/* Mobile Slide-Out Sidebar Drawer */}
