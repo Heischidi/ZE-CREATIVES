@@ -1182,6 +1182,106 @@ export default function ClientDashboardPage() {
     }
   };
 
+  const clientTourKey = user?.id
+    ? `ze_tour_done_client_${user.id}`
+    : "ze_tour_done_client";
+
+  const clientTourSteps = useMemo<GuidedTourStep[]>(
+    () => [
+      {
+        id: "welcome",
+        badge: "Welcome to Zë",
+        title: "Let's show you around your Client Workspace",
+        description:
+          "Take a quick 1-minute walkthrough to see how to post opportunities, review talent, agree on terms, and pay via Paystack. You can replay this anytime with the Tour button.",
+      },
+      {
+        id: "overview",
+        target: "nav-overview",
+        tabId: "overview",
+        title: "Overview",
+        description:
+          "Your hiring command center showing live roles, applicant totals, saved creatives, brief views, and recent applications at a glance.",
+      },
+      {
+        id: "post-job",
+        target: "client-post-job",
+        title: "Post an Opportunity",
+        description:
+          "Click here anytime to publish a new creative role or project brief with Naira (₦) pay, Nigeria State/LGA location, scope, and screening questions.",
+      },
+      {
+        id: "jobs",
+        target: "nav-jobs",
+        tabId: "jobs",
+        title: "Manage Opportunities",
+        description:
+          "View, edit, publish, pause, close, or jump straight to applicants for every role you've created.",
+      },
+      {
+        id: "applicants",
+        target: "nav-applicants",
+        tabId: "applicants",
+        title: "Review Applications",
+        description:
+          "Inspect candidate portfolios, shortlist talent, schedule interviews, extend offers, or click 'Accept' to hire—candidates are notified automatically.",
+      },
+      {
+        id: "talent",
+        target: "nav-talent",
+        tabId: "talent",
+        title: "Discover Creatives",
+        description:
+          "Browse manually vetted creatives by skill and availability, bookmark favorites to your shortlist, and send direct role invitations.",
+      },
+      {
+        id: "messages",
+        target: "nav-messages",
+        tabId: "messages",
+        title: "Messages, 'Agreed' & Paystack",
+        description:
+          "Chat directly with creatives. Once you both agree on terms, click 'Agreed' at the top of the thread to notify Super Admin and proceed directly to Paystack for Work Funds & Main Pay.",
+      },
+      {
+        id: "organisation",
+        target: "nav-organisation",
+        tabId: "organisation",
+        title: "Company Profile & Settings",
+        description:
+          "Keep your company name, bio, website, and Nigeria State/LGA headquarters location up to date so top creatives trust your briefs.",
+      },
+    ],
+    []
+  );
+
+  // Auto-start guided tour once for first-time client logins (skip during Paystack return unless ?tour=1)
+  useEffect(() => {
+    if (
+      !mounted ||
+      !isAuthenticated ||
+      user?.role !== "client" ||
+      loading ||
+      !user?.id
+    ) {
+      return;
+    }
+    const params =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const forceTour = params?.get("tour") === "1";
+    if (!forceTour) {
+      if (params?.has("paystack_ref")) return;
+      try {
+        if (localStorage.getItem(clientTourKey)) return;
+      } catch {
+        return;
+      }
+    }
+    const timer = window.setTimeout(() => setShowTour(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [mounted, isAuthenticated, user, loading, clientTourKey]);
+
   if (!mounted || !isAuthenticated || user?.role !== "client") {
     return null;
   }
@@ -1307,104 +1407,6 @@ export default function ClientDashboardPage() {
         };
     }
   };
-
-  const clientTourKey = user?.id
-    ? `ze_tour_done_client_${user.id}`
-    : "ze_tour_done_client";
-
-  const clientTourSteps = useMemo<GuidedTourStep[]>(
-    () => [
-      {
-        id: "welcome",
-        badge: "Welcome to Zë",
-        title: "Let's show you around your Client Workspace",
-        description:
-          "Take a quick 1-minute walkthrough to see how to post opportunities, review talent, agree on terms, and pay via Paystack. You can replay this anytime with the Tour button.",
-      },
-      {
-        id: "overview",
-        target: "nav-overview",
-        tabId: "overview",
-        title: "Overview",
-        description:
-          "Your hiring command center showing live roles, applicant totals, saved creatives, brief views, and recent applications at a glance.",
-      },
-      {
-        id: "post-job",
-        target: "client-post-job",
-        title: "Post an Opportunity",
-        description:
-          "Click here anytime to publish a new creative role or project brief with Naira (₦) pay, Nigeria State/LGA location, scope, and screening questions.",
-      },
-      {
-        id: "jobs",
-        target: "nav-jobs",
-        tabId: "jobs",
-        title: "Manage Opportunities",
-        description:
-          "View, edit, publish, pause, close, or jump straight to applicants for every role you've created.",
-      },
-      {
-        id: "applicants",
-        target: "nav-applicants",
-        tabId: "applicants",
-        title: "Review Applications",
-        description:
-          "Inspect candidate portfolios, shortlist talent, schedule interviews, extend offers, or click 'Accept' to hire—candidates are notified automatically.",
-      },
-      {
-        id: "talent",
-        target: "nav-talent",
-        tabId: "talent",
-        title: "Discover Creatives",
-        description:
-          "Browse manually vetted creatives by skill and availability, bookmark favorites to your shortlist, and send direct role invitations.",
-      },
-      {
-        id: "messages",
-        target: "nav-messages",
-        tabId: "messages",
-        title: "Messages, 'Agreed' & Paystack",
-        description:
-          "Chat directly with creatives. Once you both agree on terms, click 'Agreed' at the top of the thread to notify Super Admin and proceed directly to Paystack for Work Funds & Main Pay.",
-      },
-      {
-        id: "organisation",
-        target: "nav-organisation",
-        tabId: "organisation",
-        title: "Company Profile & Settings",
-        description:
-          "Keep your company name, bio, website, and Nigeria State/LGA headquarters location up to date so top creatives trust your briefs.",
-      },
-    ],
-    []
-  );
-
-  // Auto-start guided tour once for first-time client logins (skip during Paystack return)
-  useEffect(() => {
-    if (
-      !mounted ||
-      !isAuthenticated ||
-      user?.role !== "client" ||
-      loading ||
-      !user?.id
-    ) {
-      return;
-    }
-    if (
-      typeof window !== "undefined" &&
-      window.location.search.includes("paystack_ref")
-    ) {
-      return;
-    }
-    try {
-      if (localStorage.getItem(clientTourKey)) return;
-    } catch {
-      return;
-    }
-    const timer = window.setTimeout(() => setShowTour(true), 700);
-    return () => window.clearTimeout(timer);
-  }, [mounted, isAuthenticated, user, loading, clientTourKey]);
 
   return (
     <DashboardShell
