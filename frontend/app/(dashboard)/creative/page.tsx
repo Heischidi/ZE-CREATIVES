@@ -353,6 +353,7 @@ export default function CreativeDashboardPage() {
   const [locationParts, setLocationParts] = useState<LocationParts>({
     country: "",
     state: "",
+    lga: "",
     address: "",
   });
   const [yearsExp, setYearsExp] = useState("5");
@@ -2306,6 +2307,7 @@ export default function CreativeDashboardPage() {
                         variant="panel"
                         country={locationParts.country}
                         state={locationParts.state}
+                        lga={locationParts.lga || ""}
                         address={locationParts.address}
                         onChange={(next) => {
                           setLocationParts(next);

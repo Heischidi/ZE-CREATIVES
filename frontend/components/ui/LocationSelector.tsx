@@ -7,11 +7,13 @@ import {
   NIGERIAN_STATES,
   LocationParts,
   composeLocationValue,
+  getNigerianLocationsForState,
 } from "@/lib/locations";
 
 interface LocationSelectorProps {
   country: string;
   state: string;
+  lga?: string;
   address: string;
   onChange: (next: LocationParts) => void;
   label?: string;
@@ -23,12 +25,13 @@ interface LocationSelectorProps {
 export function LocationSelector({
   country,
   state,
+  lga = "",
   address,
   onChange,
   label = "Location",
   optional = false,
   variant = "glass",
-  addressPlaceholder = "Street address, area, or landmark (e.g. 14 Admiralty Way, Lekki Phase 1)",
+  addressPlaceholder = "Street address, area, or landmark (e.g. 14 Admiralty Way)",
 }: LocationSelectorProps) {
   const inputClass =
     variant === "glass"
@@ -41,8 +44,17 @@ export function LocationSelector({
       : "p-4 rounded-2xl bg-[#FCFAFF]/80 border border-[#EAE1FF] space-y-3.5";
 
   const isNigeria = country === "Nigeria";
+  const stateOptions =
+    isNigeria && state ? getNigerianLocationsForState(state) : null;
   const showAddressField = isNigeria ? Boolean(state) : Boolean(country);
-  const preview = composeLocationValue({ country, state, address }, true);
+  const preview = composeLocationValue({ country, state, lga, address }, true);
+
+  const dynamicAddressPlaceholder =
+    isNigeria && state && lga
+      ? `Street address or landmark in ${lga}, ${state}`
+      : isNigeria && state
+      ? `Street address or landmark in ${state}`
+      : addressPlaceholder;
 
   const handleCountryChange = (nextCountry: string) => {
     const isNextNigeria = nextCountry === "Nigeria";
@@ -53,6 +65,7 @@ export function LocationSelector({
     onChange({
       country: nextCountry,
       state: isNextNigeria ? (keepState ? state : "") : isNigeria ? "" : state,
+      lga: isNextNigeria && keepState ? lga : "",
       address: nextCountry ? address : "",
     });
   };
@@ -72,7 +85,11 @@ export function LocationSelector({
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+      <div
+        className={`grid grid-cols-1 gap-3.5 ${
+          isNigeria && state ? "sm:grid-cols-3" : "sm:grid-cols-2"
+        }`}
+      >
         <div>
           <label className="block text-[11px] font-bold text-[#77738D] uppercase tracking-wider mb-1.5">
             Country
@@ -102,6 +119,7 @@ export function LocationSelector({
                 onChange({
                   country,
                   state: e.target.value,
+                  lga: "",
                   address,
                 })
               }
@@ -127,6 +145,7 @@ export function LocationSelector({
                 onChange({
                   country,
                   state: e.target.value,
+                  lga: "",
                   address,
                 })
               }
@@ -135,11 +154,57 @@ export function LocationSelector({
             />
           </div>
         ) : null}
+
+        {isNigeria && state && stateOptions && (
+          <div>
+            <label className="block text-[11px] font-bold text-[#77738D] uppercase tracking-wider mb-1.5">
+              LGA / Area ({state})
+            </label>
+            <select
+              value={lga}
+              onChange={(e) =>
+                onChange({
+                  country,
+                  state,
+                  lga: e.target.value,
+                  address,
+                })
+              }
+              className={inputClass}
+            >
+              <option value="">Select LGA or area in {state}...</option>
+              {stateOptions.popularAreas.length > 0 ? (
+                <>
+                  <optgroup label="Popular Areas & Districts">
+                    {stateOptions.popularAreas.map((area) => (
+                      <option key={`area-${area}`} value={area}>
+                        {area}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Local Government Areas (LGAs)">
+                    {stateOptions.lgas.map((item) => (
+                      <option key={`lga-${item}`} value={item}>
+                        {item}
+                      </option>
+                    ))}
+                  </optgroup>
+                </>
+              ) : (
+                stateOptions.lgas.map((item) => (
+                  <option key={`lga-${item}`} value={item}>
+                    {item}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+        )}
       </div>
 
       {isNigeria && !state && (
         <p className="text-[11px] text-[#77738D]">
-          Select a state in Nigeria above to enter your address details.
+          Select a state in Nigeria above to choose your LGA / area and enter your address details.
         </p>
       )}
 
@@ -155,10 +220,11 @@ export function LocationSelector({
               onChange({
                 country,
                 state,
+                lga,
                 address: e.target.value,
               })
             }
-            placeholder={addressPlaceholder}
+            placeholder={dynamicAddressPlaceholder}
             className={inputClass}
           />
         </div>

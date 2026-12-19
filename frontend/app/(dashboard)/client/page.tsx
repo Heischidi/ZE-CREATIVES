@@ -307,6 +307,7 @@ export default function ClientDashboardPage() {
   const [jobLocationParts, setJobLocationParts] = useState<LocationParts>({
     country: "Nigeria",
     state: "",
+    lga: "",
     address: "",
   });
   const [jobFormSalaryMin, setJobFormSalaryMin] = useState("150000");
@@ -360,6 +361,7 @@ export default function ClientDashboardPage() {
   const [orgLocationParts, setOrgLocationParts] = useState<LocationParts>({
     country: "",
     state: "",
+    lga: "",
     address: "",
   });
   const [orgLinkedin, setOrgLinkedin] = useState("");
@@ -2654,6 +2656,7 @@ export default function ClientDashboardPage() {
                         variant="panel"
                         country={orgLocationParts.country}
                         state={orgLocationParts.state}
+                        lga={orgLocationParts.lga || ""}
                         address={orgLocationParts.address}
                         onChange={(next) => {
                           setOrgLocationParts(next);
@@ -2868,6 +2871,7 @@ export default function ClientDashboardPage() {
                   variant="panel"
                   country={jobLocationParts.country}
                   state={jobLocationParts.state}
+                  lga={jobLocationParts.lga || ""}
                   address={jobLocationParts.address}
                   onChange={(next) => {
                     setJobLocationParts(next);

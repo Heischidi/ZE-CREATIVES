@@ -81,6 +81,7 @@ export default function ClientApplicationPage() {
   const [locationParts, setLocationParts] = useState<LocationParts>({
     country: "",
     state: "",
+    lga: "",
     address: "",
   });
 
@@ -808,6 +809,7 @@ export default function ClientApplicationPage() {
                         variant="glass"
                         country={locationParts.country}
                         state={locationParts.state}
+                        lga={locationParts.lga || ""}
                         address={locationParts.address}
                         onChange={(next) => {
                           setLocationParts(next);

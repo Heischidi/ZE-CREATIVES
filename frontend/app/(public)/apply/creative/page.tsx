@@ -107,6 +107,7 @@ export default function CreativeApplicationPage() {
   const [locationParts, setLocationParts] = useState<LocationParts>({
     country: "",
     state: "",
+    lga: "",
     address: "",
   });
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -710,6 +711,7 @@ export default function CreativeApplicationPage() {
                         variant="glass"
                         country={locationParts.country}
                         state={locationParts.state}
+                        lga={locationParts.lga || ""}
                         address={locationParts.address}
                         onChange={(next) => {
                           setLocationParts(next);

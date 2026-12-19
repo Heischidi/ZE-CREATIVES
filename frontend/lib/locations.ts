@@ -1,42 +1,18 @@
-export const NIGERIAN_STATES = [
-  "Abia",
-  "Adamawa",
-  "Akwa Ibom",
-  "Anambra",
-  "Bauchi",
-  "Bayelsa",
-  "Benue",
-  "Borno",
-  "Cross River",
-  "Delta",
-  "Ebonyi",
-  "Edo",
-  "Ekiti",
-  "Enugu",
-  "FCT - Abuja",
-  "Gombe",
-  "Imo",
-  "Jigawa",
-  "Kaduna",
-  "Kano",
-  "Katsina",
-  "Kebbi",
-  "Kogi",
-  "Kwara",
-  "Lagos",
-  "Nasarawa",
-  "Niger",
-  "Ogun",
-  "Ondo",
-  "Osun",
-  "Oyo",
-  "Plateau",
-  "Rivers",
-  "Sokoto",
-  "Taraba",
-  "Yobe",
-  "Zamfara",
-] as const;
+import {
+  NIGERIAN_STATES,
+  NIGERIA_STATE_LGAS,
+  NIGERIA_POPULAR_AREAS,
+  getNigerianLocationsForState,
+  type NigerianState,
+} from "./nigeriaLgas";
+
+export {
+  NIGERIAN_STATES,
+  NIGERIA_STATE_LGAS,
+  NIGERIA_POPULAR_AREAS,
+  getNigerianLocationsForState,
+  type NigerianState,
+};
 
 export const COUNTRIES = [
   "Nigeria",
@@ -67,6 +43,7 @@ export const COUNTRIES = [
 export interface LocationParts {
   country: string;
   state: string;
+  lga?: string;
   address: string;
 }
 
@@ -88,8 +65,22 @@ function matchNigerianState(token: string): string | null {
   return found || null;
 }
 
+function matchNigerianLgaOrArea(state: string, token: string): string | null {
+  const clean = token.trim().toLowerCase().replace(/\s+lga$/i, "");
+  if (!clean) return null;
+  if (state === "Lagos" && (clean === "vi" || clean === "victoria island")) {
+    return "Victoria Island (VI)";
+  }
+  if (state === "Lagos" && clean === "vgc") {
+    return "VGC (Victoria Garden City)";
+  }
+  const { all } = getNigerianLocationsForState(state);
+  const found = all.find((item) => item.toLowerCase() === clean);
+  return found || null;
+}
+
 /**
- * Combines address details, state/city, and optionally country into one display string.
+ * Combines address details, LGA/area, state/city, and optionally country into one display string.
  */
 export function composeLocationValue(
   parts: LocationParts,
@@ -97,6 +88,7 @@ export function composeLocationValue(
 ): string {
   const segments = [
     parts.address.trim(),
+    (parts.lga || "").trim(),
     parts.state.trim(),
     ...(includeCountry ? [parts.country.trim()] : []),
   ].filter(Boolean);
@@ -104,7 +96,7 @@ export function composeLocationValue(
 }
 
 /**
- * Restores `{ country, state, address }` from stored `location` and `country` strings.
+ * Restores `{ country, state, lga, address }` from stored `location` and `country` strings.
  */
 export function parseLocationValue(
   location?: string | null,
@@ -117,6 +109,7 @@ export function parseLocationValue(
     return {
       country: resolvedCountry,
       state: "",
+      lga: "",
       address: "",
     };
   }
@@ -151,6 +144,19 @@ export function parseLocationValue(
     }
   }
 
+  // Try matching a Nigerian LGA or popular area inside the resolved state
+  let resolvedLga = "";
+  if (resolvedCountry === "Nigeria" && resolvedState) {
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      const matchedLga = matchNigerianLgaOrArea(resolvedState, tokens[i]);
+      if (matchedLga) {
+        resolvedLga = matchedLga;
+        tokens.splice(i, 1);
+        break;
+      }
+    }
+  }
+
   if (!resolvedState && tokens.length > 0) {
     resolvedState = tokens.pop() || "";
   }
@@ -159,6 +165,7 @@ export function parseLocationValue(
   return {
     country: resolvedCountry,
     state: resolvedState,
+    lga: resolvedLga,
     address: resolvedAddress,
   };
 }
