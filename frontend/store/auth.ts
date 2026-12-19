@@ -1,6 +1,67 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import { authApi } from "@/lib/api";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { authApi, clearTabTokens, setTabTokens } from "@/lib/api";
+
+const tabAuthStorage: StateStorage = {
+  getItem: (name: string): string | null => {
+    if (typeof window === "undefined") return null;
+    try {
+      const tabVal = sessionStorage.getItem(name);
+      if (tabVal) return tabVal;
+      const sharedVal = localStorage.getItem(name);
+      if (sharedVal) {
+        sessionStorage.setItem(name, sharedVal);
+        const sharedAccess = localStorage.getItem("ze_access_token");
+        const sharedRefresh = localStorage.getItem("ze_refresh_token");
+        if (sharedAccess && !sessionStorage.getItem("ze_access_token")) {
+          sessionStorage.setItem("ze_access_token", sharedAccess);
+        }
+        if (sharedRefresh && !sessionStorage.getItem("ze_refresh_token")) {
+          sessionStorage.setItem("ze_refresh_token", sharedRefresh);
+        }
+        return sharedVal;
+      }
+    } catch {
+      try {
+        return localStorage.getItem(name);
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  },
+  setItem: (name: string, value: string): void => {
+    if (typeof window === "undefined") return;
+    try {
+      sessionStorage.setItem(name, value);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+    try {
+      localStorage.setItem(name, value);
+    } catch {
+      // Ignore localStorage errors
+    }
+  },
+  removeItem: (name: string): void => {
+    if (typeof window === "undefined") return;
+    let tabVal: string | null = null;
+    try {
+      tabVal = sessionStorage.getItem(name);
+      sessionStorage.removeItem(name);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+    try {
+      const sharedVal = localStorage.getItem(name);
+      if (!tabVal || sharedVal === tabVal) {
+        localStorage.removeItem(name);
+      }
+    } catch {
+      // Ignore localStorage errors
+    }
+  },
+};
 
 interface AuthUser {
   id: string;
@@ -59,8 +120,7 @@ export const useAuthStore = create<AuthState>()(
         try {
           const res = await authApi.login(email, password);
           const data = res.data;
-          localStorage.setItem("ze_access_token", data.access_token);
-          localStorage.setItem("ze_refresh_token", data.refresh_token);
+          setTabTokens(data.access_token, data.refresh_token, true);
           set({
             accessToken: data.access_token,
             refreshToken: data.refresh_token,
@@ -112,8 +172,7 @@ export const useAuthStore = create<AuthState>()(
             };
           }
 
-          localStorage.setItem("ze_access_token", data.access_token);
-          localStorage.setItem("ze_refresh_token", data.refresh_token);
+          setTabTokens(data.access_token, data.refresh_token, true);
           set({
             accessToken: data.access_token,
             refreshToken: data.refresh_token,
@@ -145,15 +204,33 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        localStorage.removeItem("ze_access_token");
-        localStorage.removeItem("ze_refresh_token");
+        const currentUserId = get().user?.id;
+        clearTabTokens();
+        if (typeof window !== "undefined") {
+          try {
+            sessionStorage.removeItem("ze-auth");
+          } catch {
+            // Ignore sessionStorage errors
+          }
+          try {
+            const rawShared = localStorage.getItem("ze-auth");
+            if (rawShared) {
+              const parsed = JSON.parse(rawShared);
+              const sharedUserId = parsed?.state?.user?.id;
+              if (!currentUserId || !sharedUserId || sharedUserId === currentUserId) {
+                localStorage.removeItem("ze-auth");
+              }
+            }
+          } catch {
+            localStorage.removeItem("ze-auth");
+          }
+        }
         set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false });
         window.location.href = "/sign-in";
       },
 
       setTokens: (access, refresh) => {
-        localStorage.setItem("ze_access_token", access);
-        localStorage.setItem("ze_refresh_token", refresh);
+        setTabTokens(access, refresh, true);
         set({ accessToken: access, refreshToken: refresh });
       },
 
@@ -168,6 +245,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "ze-auth",
+      storage: createJSONStorage(() => tabAuthStorage),
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,

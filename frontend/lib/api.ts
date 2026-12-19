@@ -18,10 +18,101 @@ export const api = axios.create({
   withCredentials: false,
 });
 
-// Request interceptor — attach JWT
+// ─── Per-Tab Token Helpers (prevents multi-tab logins from overwriting each other) ──
+const ACCESS_TOKEN_KEY = "ze_access_token";
+const REFRESH_TOKEN_KEY = "ze_refresh_token";
+
+export function getTabAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const tabToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+    if (tabToken) return tabToken;
+    const sharedToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+    if (sharedToken) {
+      sessionStorage.setItem(ACCESS_TOKEN_KEY, sharedToken);
+      const sharedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY);
+      if (sharedRefresh && !sessionStorage.getItem(REFRESH_TOKEN_KEY)) {
+        sessionStorage.setItem(REFRESH_TOKEN_KEY, sharedRefresh);
+      }
+      return sharedToken;
+    }
+  } catch {
+    try {
+      return localStorage.getItem(ACCESS_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function getTabRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const tabRefresh = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+    if (tabRefresh) return tabRefresh;
+    const sharedRefresh = localStorage.getItem(REFRESH_TOKEN_KEY);
+    if (sharedRefresh) {
+      sessionStorage.setItem(REFRESH_TOKEN_KEY, sharedRefresh);
+      return sharedRefresh;
+    }
+  } catch {
+    try {
+      return localStorage.getItem(REFRESH_TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function setTabTokens(
+  access: string,
+  refresh: string,
+  mirrorToLocal = true
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(ACCESS_TOKEN_KEY, access);
+    sessionStorage.setItem(REFRESH_TOKEN_KEY, refresh);
+  } catch {
+    // Ignore sessionStorage errors
+  }
+  if (mirrorToLocal) {
+    try {
+      localStorage.setItem(ACCESS_TOKEN_KEY, access);
+      localStorage.setItem(REFRESH_TOKEN_KEY, refresh);
+    } catch {
+      // Ignore localStorage errors
+    }
+  }
+}
+
+export function clearTabTokens(): void {
+  if (typeof window === "undefined") return;
+  let currentTabToken: string | null = null;
+  try {
+    currentTabToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // Ignore sessionStorage errors
+  }
+  try {
+    const sharedToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+    if (!currentTabToken || sharedToken === currentTabToken) {
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore localStorage errors
+  }
+}
+
+// Request interceptor — attach this tab's isolated JWT
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
-    const token = localStorage.getItem("ze_access_token");
+    const token = getTabAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -29,31 +120,37 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor — handle 401 / token refresh
+// Response interceptor — handle 401 / token refresh per tab
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-      const refreshToken = localStorage.getItem("ze_refresh_token");
+      const refreshToken = getTabRefreshToken();
       if (refreshToken) {
         try {
           const res = await axios.post(`${API_URL}/api/v1/auth/refresh`, {
             refresh_token: refreshToken,
           });
           const { access_token, refresh_token } = res.data;
-          localStorage.setItem("ze_access_token", access_token);
-          localStorage.setItem("ze_refresh_token", refresh_token);
+          let belongsToShared = false;
+          try {
+            belongsToShared =
+              localStorage.getItem(REFRESH_TOKEN_KEY) === refreshToken;
+          } catch {
+            belongsToShared = false;
+          }
+          setTabTokens(access_token, refresh_token, belongsToShared);
           originalRequest.headers.Authorization = `Bearer ${access_token}`;
           return api(originalRequest);
         } catch {
-          // Refresh failed — clear tokens and redirect to login
-          localStorage.removeItem("ze_access_token");
-          localStorage.removeItem("ze_refresh_token");
+          // Refresh failed — clear this tab's tokens and redirect to login
+          clearTabTokens();
           window.location.href = "/sign-in";
         }
       } else {
+        clearTabTokens();
         window.location.href = "/sign-in";
       }
     }
