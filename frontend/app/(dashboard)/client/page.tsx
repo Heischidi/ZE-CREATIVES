@@ -1384,6 +1384,7 @@ export default function ClientDashboardPage() {
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
                 {/* Company Readiness + Recent Applicants */}
                 <div className="xl:col-span-7 space-y-6">
+                  {orgCompletionPercent < 100 && (
                   <GlassCard className="p-6">
                     <div className="flex items-center justify-between gap-4 mb-4">
                       <div>
@@ -1429,6 +1430,7 @@ export default function ClientDashboardPage() {
                       ))}
                     </div>
                   </GlassCard>
+                  )}
 
                   {/* Recent Applicants */}
                   <GlassCard className="p-6">

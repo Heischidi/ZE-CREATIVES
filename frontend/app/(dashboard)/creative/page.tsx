@@ -1320,6 +1320,7 @@ export default function CreativeDashboardPage() {
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
                 {/* Profile Completion & Recent Applications */}
                 <div className="xl:col-span-7 space-y-6">
+                  {completionPercent < 100 && (
                   <GlassCard className="p-6">
                     <div className="flex items-center justify-between gap-4 mb-4">
                       <div>
@@ -1364,6 +1365,7 @@ export default function CreativeDashboardPage() {
                       ))}
                     </div>
                   </GlassCard>
+                  )}
 
                   {/* Recent Applications */}
                   <GlassCard className="p-6">
