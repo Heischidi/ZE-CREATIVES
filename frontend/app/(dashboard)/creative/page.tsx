@@ -38,12 +38,17 @@ import {
   Star,
   QrCode,
   LayoutDashboard,
+  Compass,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import {
+  WorkspaceGuidedTour,
+  type GuidedTourStep,
+} from "@/components/dashboard/WorkspaceGuidedTour";
 import { CreativeQrCard } from "@/components/creative/CreativeQrCard";
 import { CreativePayoutCard } from "@/components/creative/CreativePayoutCard";
 import { ConversationAgreementBar } from "@/components/messaging/ConversationAgreementBar";
@@ -303,6 +308,7 @@ export default function CreativeDashboardPage() {
 
   // ─── Portfolio Modal States ─────────────────────────────────────────────────
   const [showQrModal, setShowQrModal] = useState(false);
+  const [showTour, setShowTour] = useState(false);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projTitle, setProjTitle] = useState("");
@@ -1084,6 +1090,98 @@ export default function CreativeDashboardPage() {
     }
   };
 
+  const creativeTourKey = user?.id
+    ? `ze_tour_done_creative_${user.id}`
+    : "ze_tour_done_creative";
+
+  const creativeTourSteps = useMemo<GuidedTourStep[]>(
+    () => [
+      {
+        id: "welcome",
+        badge: "Welcome to Zë",
+        title: "Let's show you around your Creative Studio",
+        description:
+          "Take a quick 1-minute walkthrough to see what every button and section does—you can replay this tour anytime using the Tour button at the top.",
+      },
+      {
+        id: "overview",
+        target: "nav-overview",
+        tabId: "overview",
+        title: "Overview",
+        description:
+          "Your creative home screen with live stats for your portfolio projects, job applications, profile views, and setup progress.",
+      },
+      {
+        id: "portfolio",
+        target: "nav-portfolio",
+        tabId: "portfolio",
+        title: "Portfolio Management",
+        description:
+          "Add visual case studies, photography, designs, or playable motion reels here. Everything you publish appears on your public showcase and job applications.",
+      },
+      {
+        id: "jobs",
+        target: "nav-jobs",
+        tabId: "jobs",
+        title: "Opportunities",
+        description:
+          "Browse vetted creative roles posted by verified clients in Naira (₦), save your favorites, and apply directly with your portfolio.",
+      },
+      {
+        id: "applications",
+        target: "nav-applications",
+        tabId: "applications",
+        title: "Applications",
+        description:
+          "Track every role you've applied for—from Submitted and Shortlisted through Interview, Offer Extended, and Accepted / Hired.",
+      },
+      {
+        id: "messages",
+        target: "nav-messages",
+        tabId: "messages",
+        title: "Messages & Alerts",
+        description:
+          "Chat directly with clients, view role invites, and press the 'Agreed' button at the top of a thread once you settle on terms to notify Super Admin and start Paystack payments.",
+      },
+      {
+        id: "profile",
+        target: "nav-profile",
+        tabId: "profile",
+        title: "Account, Profile & Payout Bank",
+        description:
+          "Update your bio, skills, rates, and Nigeria State/LGA location—and save your verified Nigerian bank account so Work Funds & Main Pay can be disbursed via Paystack.",
+      },
+      {
+        id: "quick-controls",
+        target: "creative-availability",
+        title: "Availability, QR Pass & Showcase",
+        description:
+          "Toggle whether you're Available, Open to Offers, or Booked right here. Use 'My QR Pass' for your scannable Zë verification code and 'Showcase' to preview your public page.",
+      },
+    ],
+    []
+  );
+
+  // Auto-start guided tour once for first-time creative logins
+  useEffect(() => {
+    if (
+      !mounted ||
+      !isAuthenticated ||
+      user?.role !== "creative" ||
+      loading ||
+      !user?.id
+    ) {
+      return;
+    }
+    try {
+      if (localStorage.getItem(creativeTourKey)) return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => setShowTour(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [mounted, isAuthenticated, user, loading, creativeTourKey]);
+
   return (
     <DashboardShell
       title={fullName}
@@ -1119,6 +1217,16 @@ export default function CreativeDashboardPage() {
         <>
           <button
             type="button"
+            onClick={() => setShowTour(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-[#F4F0FF] hover:bg-[#EAE1FF] text-xs font-bold text-[#7952F5] transition-colors"
+            title="Start guided walkthrough tour"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            Tour
+          </button>
+
+          <button
+            type="button"
             onClick={() => fetchStudioData(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-white/80 hover:bg-[#F4F0FF] text-xs font-bold text-[#171526] transition-colors"
             title="Sync Creative Studio"
@@ -1132,6 +1240,7 @@ export default function CreativeDashboardPage() {
           </button>
 
           <select
+            data-tour="creative-availability"
             value={profile?.availability || "available"}
             onChange={(e) => handleAvailabilityChange(e.target.value)}
             className="px-3.5 py-2 rounded-full glass-input text-xs font-bold cursor-pointer"
@@ -2929,6 +3038,14 @@ export default function CreativeDashboardPage() {
             </div>
           </div>
         )}
+
+      <WorkspaceGuidedTour
+        storageKey={creativeTourKey}
+        steps={creativeTourSteps}
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        onSwitchTab={(id) => setActiveTab(id as CreativeTab)}
+      />
     </DashboardShell>
   );
 }

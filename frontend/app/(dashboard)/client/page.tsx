@@ -38,12 +38,17 @@ import {
   Pause,
   Play,
   LayoutDashboard,
+  Compass,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import {
+  WorkspaceGuidedTour,
+  type GuidedTourStep,
+} from "@/components/dashboard/WorkspaceGuidedTour";
 import { LocationSelector } from "@/components/ui/LocationSelector";
 import { ConversationAgreementBar } from "@/components/messaging/ConversationAgreementBar";
 import {
@@ -334,6 +339,7 @@ export default function ClientDashboardPage() {
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const [savingJob, setSavingJob] = useState(false);
   const [jobFormError, setJobFormError] = useState<string | null>(null);
+  const [showTour, setShowTour] = useState(false);
   const [createdJobConfirmation, setCreatedJobConfirmation] = useState<{
     id?: string;
     title: string;
@@ -1302,6 +1308,104 @@ export default function ClientDashboardPage() {
     }
   };
 
+  const clientTourKey = user?.id
+    ? `ze_tour_done_client_${user.id}`
+    : "ze_tour_done_client";
+
+  const clientTourSteps = useMemo<GuidedTourStep[]>(
+    () => [
+      {
+        id: "welcome",
+        badge: "Welcome to Zë",
+        title: "Let's show you around your Client Workspace",
+        description:
+          "Take a quick 1-minute walkthrough to see how to post opportunities, review talent, agree on terms, and pay via Paystack. You can replay this anytime with the Tour button.",
+      },
+      {
+        id: "overview",
+        target: "nav-overview",
+        tabId: "overview",
+        title: "Overview",
+        description:
+          "Your hiring command center showing live roles, applicant totals, saved creatives, brief views, and recent applications at a glance.",
+      },
+      {
+        id: "post-job",
+        target: "client-post-job",
+        title: "Post an Opportunity",
+        description:
+          "Click here anytime to publish a new creative role or project brief with Naira (₦) pay, Nigeria State/LGA location, scope, and screening questions.",
+      },
+      {
+        id: "jobs",
+        target: "nav-jobs",
+        tabId: "jobs",
+        title: "Manage Opportunities",
+        description:
+          "View, edit, publish, pause, close, or jump straight to applicants for every role you've created.",
+      },
+      {
+        id: "applicants",
+        target: "nav-applicants",
+        tabId: "applicants",
+        title: "Review Applications",
+        description:
+          "Inspect candidate portfolios, shortlist talent, schedule interviews, extend offers, or click 'Accept' to hire—candidates are notified automatically.",
+      },
+      {
+        id: "talent",
+        target: "nav-talent",
+        tabId: "talent",
+        title: "Discover Creatives",
+        description:
+          "Browse manually vetted creatives by skill and availability, bookmark favorites to your shortlist, and send direct role invitations.",
+      },
+      {
+        id: "messages",
+        target: "nav-messages",
+        tabId: "messages",
+        title: "Messages, 'Agreed' & Paystack",
+        description:
+          "Chat directly with creatives. Once you both agree on terms, click 'Agreed' at the top of the thread to notify Super Admin and proceed directly to Paystack for Work Funds & Main Pay.",
+      },
+      {
+        id: "organisation",
+        target: "nav-organisation",
+        tabId: "organisation",
+        title: "Company Profile & Settings",
+        description:
+          "Keep your company name, bio, website, and Nigeria State/LGA headquarters location up to date so top creatives trust your briefs.",
+      },
+    ],
+    []
+  );
+
+  // Auto-start guided tour once for first-time client logins (skip during Paystack return)
+  useEffect(() => {
+    if (
+      !mounted ||
+      !isAuthenticated ||
+      user?.role !== "client" ||
+      loading ||
+      !user?.id
+    ) {
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.location.search.includes("paystack_ref")
+    ) {
+      return;
+    }
+    try {
+      if (localStorage.getItem(clientTourKey)) return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => setShowTour(true), 700);
+    return () => window.clearTimeout(timer);
+  }, [mounted, isAuthenticated, user, loading, clientTourKey]);
+
   return (
     <DashboardShell
       title={profile?.organisation_name || "Client Hiring Workspace"}
@@ -1327,6 +1431,15 @@ export default function ClientDashboardPage() {
         <>
           <button
             type="button"
+            onClick={() => setShowTour(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-[#F4F0FF] hover:bg-[#EAE1FF] text-xs font-bold text-[#7952F5] transition-colors"
+            title="Start guided walkthrough tour"
+          >
+            <Compass className="w-3.5 h-3.5" />
+            Tour
+          </button>
+          <button
+            type="button"
             onClick={() => fetchWorkspaceData(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#EAE1FF] bg-white/80 hover:bg-[#F4F0FF] text-xs font-bold text-[#171526] transition-colors"
             title="Refresh live workspace"
@@ -1345,13 +1458,15 @@ export default function ClientDashboardPage() {
           >
             <Search className="w-3.5 h-3.5 text-[#7952F5]" /> Discover Creatives
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={openCreateJobModal}
-          >
-            <Plus className="w-4 h-4" /> Post an Opportunity
-          </Button>
+          <span data-tour="client-post-job" className="inline-flex">
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={openCreateJobModal}
+            >
+              <Plus className="w-4 h-4" /> Post an Opportunity
+            </Button>
+          </span>
         </>
       }
       sidebarFooter={
@@ -3701,6 +3816,14 @@ export default function ClientDashboardPage() {
               </button>
             </div>
           )}
+
+      <WorkspaceGuidedTour
+        storageKey={clientTourKey}
+        steps={clientTourSteps}
+        isOpen={showTour}
+        onClose={() => setShowTour(false)}
+        onSwitchTab={(id) => setActiveTab(id as ClientTab)}
+      />
     </DashboardShell>
   );
 }
