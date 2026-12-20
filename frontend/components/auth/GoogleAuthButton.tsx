@@ -270,8 +270,8 @@ export function GoogleAuthButton({
 
       {/* Role Picker Modal for New Google Sign-Ups -> Redirects to Full KYC & Portfolio Vetting Form */}
       {pendingUserInfo && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-[#EEEAF5]">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl border border-[#EEEAF5] my-auto">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
                 {pendingUserInfo.avatar_url ? (
@@ -352,8 +352,8 @@ export function GoogleAuthButton({
 
       {/* Pending Vetting Modal */}
       {vettingNotice && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-[#EEEAF5] text-center">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl border border-[#EEEAF5] my-auto text-center">
             <div className="w-14 h-14 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4">
               <Clock className="w-7 h-7" />
             </div>
@@ -381,8 +381,8 @@ export function GoogleAuthButton({
 
       {/* Setup Helper Modal if GOOGLE_CLIENT_ID is not yet configured */}
       {showConfigModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-8 shadow-2xl border border-[#EEEAF5]">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-8 shadow-2xl border border-[#EEEAF5] my-auto">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-extrabold text-[#171526] flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-[#7957F5]" /> Connect Google OAuth

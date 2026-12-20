@@ -355,3 +355,17 @@
     scroll-behavior: auto !important;
   }
 }
+
+html, body { max-width: 100%; }
+body { overflow-x: hidden; }
+@supports (overflow: clip) { body { overflow-x: clip; } }
+@media (max-width: 767px) {
+  /* Stop the iOS zoom-on-focus jump that makes the page "glitch" */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
+  /* Stop constant repaints of animated blurred orbs under the glass layers (iOS flicker) */
+  .blob-1, .blob-2 { animation: none !important; }
+  /* Lighter blur on phones: nested backdrop-filters flicker on iOS Safari */
+  .glass-panel, .card-glass { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); background: rgba(255,255,255,0.86); }
+  .glass-panel-strong { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); background: rgba(255,255,255,0.93); }
+  .glass-input { backdrop-filter: none; -webkit-backdrop-filter: none; background: #fff; }
+}

@@ -239,7 +239,7 @@ export function DashboardShell({
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="text-xl sm:text-2xl font-extrabold text-[#171526] truncate">
+                      <h1 className="text-xl sm:text-2xl font-extrabold text-[#171526] break-words sm:truncate">
                         {title}
                       </h1>
                       <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
@@ -247,7 +247,7 @@ export function DashboardShell({
                       </span>
                     </div>
                     {subtitle && (
-                      <p className="text-xs text-[#77738D] mt-1 truncate">
+                      <p className="text-xs text-[#77738D] mt-1 break-words sm:truncate">
                         {subtitle}
                       </p>
                     )}

@@ -1122,15 +1122,15 @@ export default function AdminDashboardPage() {
     },
     ...(user.role === "super_admin"
       ? [
-          {
-            id: "messages_monitor",
-            label: "All Messages",
-            icon: MessageSquare,
-            badge: totalSiteMessages,
-            showZeroBadge: true,
-            section: "Payments & Agreements",
-          },
-        ]
+        {
+          id: "messages_monitor",
+          label: "All Messages",
+          icon: MessageSquare,
+          badge: totalSiteMessages,
+          showZeroBadge: true,
+          section: "Payments & Agreements",
+        },
+      ]
       : []),
     {
       id: "system_brain",
@@ -1375,7 +1375,7 @@ export default function AdminDashboardPage() {
                       className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <p className="text-xs font-bold text-[#171526] truncate">
                             {app.first_name} {app.last_name}
                           </p>
@@ -1444,7 +1444,7 @@ export default function AdminDashboardPage() {
                       className="p-4 rounded-2xl bg-[#FCFAFF] border border-[#EEEAF5] flex items-center justify-between gap-4"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <p className="text-xs font-bold text-[#171526] truncate">
                             {cl.organisation_name}
                           </p>
@@ -3485,14 +3485,14 @@ export default function AdminDashboardPage() {
         {/* ═══════════════════════════════════════════════════════════════════
               TAB: ALL PLATFORM MESSAGES (SUPER ADMIN ONLY)
              ═══════════════════════════════════════════════════════════════════ */}
-          {activeTab === "messages_monitor" && user.role === "super_admin" && (
-            <SuperAdminMessagesMonitor
-              onNotify={(msg, type) => notify(msg, undefined, type)}
-              onSummaryChange={(s) => setTotalSiteMessages(s.total_messages)}
-            />
-          )}
+        {activeTab === "messages_monitor" && user.role === "super_admin" && (
+          <SuperAdminMessagesMonitor
+            onNotify={(msg, type) => notify(msg, undefined, type)}
+            onSummaryChange={(s) => setTotalSiteMessages(s.total_messages)}
+          />
+        )}
 
-          {/* ═══════════════════════════════════════════════════════════════════
+        {/* ═══════════════════════════════════════════════════════════════════
               TAB 7: SYSTEM BRAIN — GOVERNANCE, ANNOUNCEMENTS & AUDIT LOGS
              ═══════════════════════════════════════════════════════════════════ */}
         {activeTab === "system_brain" && (
@@ -3661,8 +3661,8 @@ export default function AdminDashboardPage() {
                 Every approval, rejection, invitation, and status change recorded across the platform
               </p>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+                <table className="w-full min-w-[640px] text-left text-xs">
                   <thead className="bg-[#FCFAFF] border-b border-[#EEEAF5] text-[#777386] uppercase tracking-wider font-semibold">
                     <tr>
                       <th className="p-3.5">Action</th>
@@ -3705,8 +3705,8 @@ export default function AdminDashboardPage() {
           MODAL 1: DEEP CREATIVE VETTING & SCREENING DOSSIER
          ═══════════════════════════════════════════════════════════════════════ */}
       {selectedCreativeApp && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-6 sm:p-8 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-5 sm:p-8 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EEEAF5]">
               <div>
                 <Badge variant="primary" size="sm">
@@ -4032,8 +4032,8 @@ export default function AdminDashboardPage() {
           MODAL 2: DEEP CLIENT VETTING & ACCESS DOSSIER
          ═══════════════════════════════════════════════════════════════════════ */}
       {selectedClientApp && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-xl w-full p-6 sm:p-8 shadow-2xl my-8">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-xl w-full p-5 sm:p-8 shadow-2xl my-auto">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EEEAF5]">
               <div>
                 <Badge variant="primary" size="sm">
@@ -4250,8 +4250,8 @@ export default function AdminDashboardPage() {
           MODAL 3: CREATIVE PROFILE INSPECTION DOSSIER
          ═══════════════════════════════════════════════════════════════════════ */}
       {selectedCreativeProfile && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-6 sm:p-8 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-5 sm:p-8 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EEEAF5]">
               <div>
                 <Badge variant="primary" size="sm">
@@ -4419,8 +4419,8 @@ export default function AdminDashboardPage() {
           MODAL 4: CLIENT WORKSPACE INSPECTION DOSSIER
          ═══════════════════════════════════════════════════════════════════════ */}
       {selectedClientProfile && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-6 sm:p-8 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-2xl w-full p-5 sm:p-8 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EEEAF5]">
               <div>
                 <Badge variant="primary" size="sm">
@@ -4533,8 +4533,8 @@ export default function AdminDashboardPage() {
           MODAL 5: DIRECT PROVISIONING (INVITE CREATIVE / CLIENT / ADMIN)
          ═══════════════════════════════════════════════════════════════════════ */}
       {provisionModalRole && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-md w-full p-6 sm:p-8 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="bg-white rounded-3xl border border-[#EEEAF5] max-w-md w-full p-5 sm:p-8 shadow-2xl my-auto">
             <div className="flex items-start justify-between pb-4 border-b border-[#EEEAF5]">
               <div>
                 <Badge variant="primary" size="sm">

@@ -993,7 +993,7 @@ export function ExploreWriteupsFeed({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setComposerOpen(false)}
-            className="fixed inset-0 z-50 bg-[#171526]/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+            className="fixed inset-0 z-50 bg-[#171526]/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -1001,7 +1001,7 @@ export function ExploreWriteupsFeed({
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
               transition={{ duration: 0.18 }}
               onClick={(e: React.MouseEvent) => e.stopPropagation()}
-              className="w-full max-w-2xl glass-panel-strong rounded-3xl p-6 sm:p-8 shadow-[0_24px_80px_rgba(23,21,38,0.28)] my-8"
+              className="w-full max-w-2xl glass-panel-strong rounded-3xl p-5 sm:p-8 shadow-[0_24px_80px_rgba(23,21,38,0.28)] my-auto"
             >
               <div className="flex items-start justify-between gap-4 pb-4 mb-5 border-b border-[#EAE1FF]">
                 <div>

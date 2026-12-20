@@ -39,6 +39,7 @@ import {
   Play,
   LayoutDashboard,
   Compass,
+  ArrowLeft,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -399,6 +400,7 @@ export default function ClientDashboardPage() {
 
   // ─── Messaging States ───────────────────────────────────────────────────────
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [messageInput, setMessageInput] = useState("");
@@ -554,6 +556,7 @@ export default function ClientDashboardPage() {
     }
     if (convParam) {
       setActiveConversationId(convParam);
+      setMobileThreadOpen(true);
     }
     if (paystackRef) {
       setActiveTab("messages");
@@ -1069,6 +1072,7 @@ export default function ClientDashboardPage() {
       await fetchWorkspaceData(true);
       if (convId) {
         setActiveConversationId(convId);
+        setMobileThreadOpen(true);
       }
     } catch (err: any) {
       setNotice({
@@ -1092,6 +1096,7 @@ export default function ClientDashboardPage() {
     if (existing) {
       setInspectingApplicant(null);
       setActiveConversationId(existing.id);
+      setMobileThreadOpen(true);
       setActiveTab("messages");
       return;
     }
@@ -1110,6 +1115,7 @@ export default function ClientDashboardPage() {
       await fetchWorkspaceData(true);
       if (res.data?.conversation_id) {
         setActiveConversationId(res.data.conversation_id);
+        setMobileThreadOpen(true);
       }
       setActiveTab("messages");
     } catch {
@@ -2665,9 +2671,15 @@ export default function ClientDashboardPage() {
                   TAB 4: CLIENT ↔ CREATIVE MESSAGING INBOX
                  ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "messages" && (
-                <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
+                <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:min-h-[520px]">
                   {/* Conversation List Sidebar */}
-                  <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex flex-col">
+                  <div
+                    className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex-col ${
+                      mobileThreadOpen && activeConversationId
+                        ? "hidden lg:flex"
+                        : "flex"
+                    }`}
+                  >
                     <div className="p-4 border-b border-[#EAE1FF] flex items-center justify-between">
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                         Direct Conversations ({conversations.length})
@@ -2699,7 +2711,10 @@ export default function ClientDashboardPage() {
                           return (
                             <button
                               key={c.id}
-                              onClick={() => setActiveConversationId(c.id)}
+                              onClick={() => {
+                                setActiveConversationId(c.id);
+                                setMobileThreadOpen(true);
+                              }}
                               className={`w-full text-left p-4 transition-colors ${
                                 isSelected
                                   ? "bg-[#EAE1FF]/50 border-l-4 border-[#7952F5]"
@@ -2737,11 +2752,24 @@ export default function ClientDashboardPage() {
                   </div>
 
                   {/* Active Chat Thread */}
-                  <div className="lg:col-span-8 flex flex-col justify-between bg-white">
+                  <div
+                    className={`lg:col-span-8 flex-col justify-between bg-white ${
+                      mobileThreadOpen && activeConversationId
+                        ? "flex"
+                        : "hidden lg:flex"
+                    }`}
+                  >
                     {activeConversationId ? (
                       <>
                         <div className="p-4 sm:p-5 border-b border-[#EAE1FF] space-y-3 bg-[#FCFAFF]/40">
                           <div>
+                            <button
+                              type="button"
+                              onClick={() => setMobileThreadOpen(false)}
+                              className="lg:hidden inline-flex items-center gap-1 text-xs font-bold text-[#7952F5] mb-1.5"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5" /> All conversations
+                            </button>
                             <h4 className="text-sm font-extrabold text-[#171526]">
                               {conversations.find(
                                 (c) => c.id === activeConversationId
@@ -2775,7 +2803,7 @@ export default function ClientDashboardPage() {
                           />
                         </div>
 
-                        <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[360px]">
+                        <div className="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto max-h-[55vh] lg:max-h-[360px]">
                           {loadingMessages ? (
                             <p className="text-xs text-[#77738D] text-center py-8">
                               Loading messages...
@@ -2793,7 +2821,7 @@ export default function ClientDashboardPage() {
                                 }`}
                               >
                                 <div
-                                  className={`max-w-lg rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                                  className={`max-w-[85%] sm:max-w-lg break-words rounded-2xl px-4 py-3 text-xs leading-relaxed ${
                                     m.is_me
                                       ? "bg-[#7952F5] text-white rounded-br-none"
                                       : "bg-[#FCFAFF] border border-[#EAE1FF] text-[#171526] rounded-bl-none"
@@ -2818,13 +2846,13 @@ export default function ClientDashboardPage() {
                               {chatContactViolation}
                             </p>
                           )}
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 sm:gap-3">
                             <input
                               type="text"
                               value={messageInput}
                               onChange={(e) => setMessageInput(e.target.value)}
                               placeholder="Write a message to this creative..."
-                              className={`flex-1 rounded-full bg-white border px-4 py-2.5 text-xs text-[#171526] outline-none ${
+                              className={`flex-1 min-w-0 rounded-full bg-white border px-4 py-2.5 text-xs text-[#171526] outline-none ${
                                 chatContactViolation
                                   ? "border-rose-400 focus:border-rose-500"
                                   : "border-[#EAE1FF] focus:border-[#7952F5]"
@@ -2838,7 +2866,7 @@ export default function ClientDashboardPage() {
                                 !messageInput.trim() ||
                                 Boolean(chatContactViolation)
                               }
-                              className="rounded-full bg-[#7952F5] hover:bg-[#6844E2] px-5"
+                              className="shrink-0 rounded-full bg-[#7952F5] hover:bg-[#6844E2] px-4 sm:px-5"
                             >
                               <Send className="w-3.5 h-3.5 mr-1" />
                               {sendingMessage ? "Sending..." : "Send"}
@@ -3025,8 +3053,8 @@ export default function ClientDashboardPage() {
             MODAL 1: CREATE / EDIT JOB BRIEF
            ═══════════════════════════════════════════════════════════════════ */}
         {isJobModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-[#EAE1FF] my-auto max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2 text-[#7952F5]">
                   <Briefcase className="w-5 h-5" />
@@ -3290,8 +3318,8 @@ export default function ClientDashboardPage() {
             MODAL 2: DEEP APPLICANT EVALUATION & PIPELINE STAGE ACTIONS
            ═══════════════════════════════════════════════════════════════════ */}
         {inspectingApplicant && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 max-h-[90vh] overflow-y-auto space-y-6">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-panel-strong rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-[#EAE1FF] my-auto max-h-[90vh] overflow-y-auto space-y-6">
               <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -3605,8 +3633,8 @@ export default function ClientDashboardPage() {
             MODAL 3: INVITE VETTED CREATIVE TO ROLE / COMMISSION
            ═══════════════════════════════════════════════════════════════════ */}
         {invitingCreative && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] space-y-5">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl border border-[#EAE1FF] my-auto space-y-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-[#7952F5]">
                   Direct Creative Invitation
@@ -3696,8 +3724,8 @@ export default function ClientDashboardPage() {
 
         {/* Celebratory Job Created Confirmation Modal */}
         {createdJobConfirmation && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="glass-panel-strong rounded-3xl max-w-md w-full p-7 sm:p-8 shadow-2xl border border-emerald-200 text-center space-y-5">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="glass-panel-strong rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-emerald-200 my-auto text-center space-y-5">
               <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
                 <CheckCircle2 className="w-9 h-9" />
               </div>

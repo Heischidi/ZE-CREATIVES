@@ -130,6 +130,11 @@ export function ConversationAgreementBar({
   >(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const prevStatusRef = useRef<string | null>(null);
+  const onNotifyRef = useRef(onNotify);
+
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
 
   const loadAgreement = useCallback(
     async (silent = false) => {
@@ -151,7 +156,7 @@ export function ConversationAgreementBar({
         ) {
           setCheckoutError(null);
           setIsCheckoutModalOpen(true);
-          onNotify?.({
+          onNotifyRef.current?.({
             type: "success",
             text: "Both parties agreed! Proceed to Paystack payment below.",
           });
@@ -168,17 +173,19 @@ export function ConversationAgreementBar({
         if (!silent) setLoading(false);
       }
     },
-    [conversationId, userRole, onNotify]
+    [conversationId, userRole]
   );
 
-  // Reset transition tracker when switching conversations
+  // Reset transition tracker and clear stale data only when switching conversations
   useEffect(() => {
     prevStatusRef.current = null;
+    setAgreement(null);
     setIsCheckoutModalOpen(false);
     setCheckoutError(null);
     setLoading(true);
     loadAgreement(false);
-  }, [conversationId, loadAgreement]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conversationId]);
 
   // Live 5s polling while awaiting counterparty confirmation or payment
   useEffect(() => {
@@ -358,7 +365,7 @@ export function ConversationAgreementBar({
     <div className="space-y-3">
       {/* Top Action Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
           {!loading && isMutual ? (
             <>
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 text-white text-xs font-extrabold shadow-sm">
@@ -372,10 +379,11 @@ export function ConversationAgreementBar({
                     setCheckoutError(null);
                     setIsCheckoutModalOpen(true);
                   }}
-                  className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white shadow-sm"
+                  className="rounded-full bg-[#7952F5] hover:bg-[#5F3BD9] text-white shadow-sm w-full sm:w-auto justify-center"
                 >
                   <CreditCard className="w-3.5 h-3.5 mr-1.5" />
-                  Proceed to Paystack Payment
+                  <span className="sm:hidden">Pay via Paystack</span>
+                  <span className="hidden sm:inline">Proceed to Paystack Payment</span>
                   <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Button>
               )}
@@ -492,7 +500,7 @@ export function ConversationAgreementBar({
                       {b.label}
                     </Badge>
                   </div>
-                  <p className="text-lg font-extrabold text-[#171526]">
+                  <p className="text-base sm:text-lg font-extrabold text-[#171526]">
                     {formatNgn(agreement.work_funds_amount)}
                   </p>
                   <p className="text-[10.5px] text-[#77738D]">
@@ -536,7 +544,7 @@ export function ConversationAgreementBar({
                       {b.label}
                     </Badge>
                   </div>
-                  <p className="text-lg font-extrabold text-[#171526]">
+                  <p className="text-base sm:text-lg font-extrabold text-[#171526]">
                     {formatNgn(agreement.main_pay_amount)}
                   </p>
                   <p className="text-[10.5px] text-[#77738D]">
@@ -599,8 +607,8 @@ export function ConversationAgreementBar({
 
       {/* Proceed to Paystack Payment Modal (auto-opens once both parties agree) */}
       {isCheckoutModalOpen && agreement && isMutual && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl border border-[#EAE1FF] my-auto space-y-5">
             <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase tracking-wider">
@@ -752,8 +760,8 @@ export function ConversationAgreementBar({
 
       {/* Terms Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-[#EAE1FF] my-8 space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+          <div className="glass-panel-strong rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl border border-[#EAE1FF] my-auto space-y-5">
             <div className="flex items-start justify-between gap-4 border-b border-[#EAE1FF] pb-3">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#7952F5]">

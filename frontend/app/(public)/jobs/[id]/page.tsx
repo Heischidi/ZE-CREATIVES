@@ -366,8 +366,8 @@ export default function JobDetailPage() {
 
         {/* Application Modal */}
         {isApplying && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-lg w-full p-8 shadow-2xl border border-[#EEEAF5] max-h-[90vh] overflow-y-auto">
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+            <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl border border-[#EEEAF5] my-auto max-h-[90vh] overflow-y-auto">
               <h3 className="text-xl font-bold text-[#171526] mb-1">
                 Apply for {job.title}
               </h3>

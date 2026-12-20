@@ -378,7 +378,7 @@ export function RegistrationWizardModal() {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18 }}
           onClick={closeWizard}
-          className="fixed inset-0 z-[100] bg-[#171526]/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[100] bg-[#171526]/55 backdrop-blur-sm flex items-start justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
         >
           <motion.div
             initial={{ opacity: 0, y: 14, scale: 0.97 }}
