@@ -10,6 +10,8 @@ import {
   Clock,
   Users,
   ArrowRight,
+  ArrowLeft,
+  ChevronRight,
   ShieldCheck,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -91,6 +93,7 @@ export function SuperAdminMessagesMonitor({
   const [conversations, setConversations] = useState<AdminConversationItem[]>([]);
   const [threadSearch, setThreadSearch] = useState("");
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
+  const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [selectedConvMeta, setSelectedConvMeta] = useState<{
     subject?: string | null;
     participants: AdminParticipant[];
@@ -335,9 +338,16 @@ export function SuperAdminMessagesMonitor({
 
       {/* VIEW 1: SPLIT-PANE ALL CONVERSATIONS */}
       {viewMode === "threads" && (
-        <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[560px]">
+        <div className="rounded-3xl glass-panel overflow-hidden h-[calc(100dvh-250px)] min-h-[500px] max-h-[720px] lg:h-[620px] lg:max-h-none">
+          <div
+            className={`flex w-[200%] lg:w-full h-full transition-transform duration-300 ease-out lg:transition-none lg:translate-x-0 lg:grid lg:grid-cols-12 ${
+              mobileThreadOpen && selectedConvId
+                ? "-translate-x-1/2"
+                : "translate-x-0"
+            }`}
+          >
           {/* Sidebar List */}
-          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/70 flex flex-col">
+          <div className="w-1/2 lg:w-auto lg:col-span-4 h-full border-r border-[#EAE1FF] bg-[#FCFAFF]/70 flex flex-col min-w-0">
             <div className="p-4 border-b border-[#EAE1FF] space-y-2.5">
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-[#77738D] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -366,14 +376,17 @@ export function SuperAdminMessagesMonitor({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#EAE1FF] overflow-y-auto max-h-[520px]">
+              <div className="flex-1 min-h-0 divide-y divide-[#EAE1FF] overflow-y-auto">
                 {conversations.map((c) => {
                   const isSelected = selectedConvId === c.id;
                   return (
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => setSelectedConvId(c.id)}
+                      onClick={() => {
+                        setSelectedConvId(c.id);
+                        setMobileThreadOpen(true);
+                      }}
                       className={`w-full text-left p-4 transition-colors space-y-1.5 ${
                         isSelected
                           ? "bg-[#EAE1FF]/60 border-l-4 border-[#7952F5]"
@@ -391,9 +404,12 @@ export function SuperAdminMessagesMonitor({
                             </p>
                           )}
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-white border border-[#EAE1FF] text-[10px] font-extrabold text-[#171526] shrink-0">
-                          {c.message_count}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#EAE1FF] text-[10px] font-extrabold text-[#171526]">
+                            {c.message_count}
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[#77738D]/70 lg:hidden" />
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1">
@@ -441,10 +457,17 @@ export function SuperAdminMessagesMonitor({
           </div>
 
           {/* Right Pane Transcript */}
-          <div className="lg:col-span-8 flex flex-col bg-white">
+          <div className="w-1/2 lg:w-auto lg:col-span-8 h-full flex flex-col bg-white min-w-0">
             {selectedConvId ? (
               <>
-                <div className="p-4 sm:p-5 border-b border-[#EAE1FF] bg-[#FCFAFF]/50 space-y-2">
+                <div className="shrink-0 max-h-[40%] overflow-y-auto p-4 sm:p-5 border-b border-[#EAE1FF] bg-[#FCFAFF]/50 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileThreadOpen(false)}
+                    className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] mb-1.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> All chats
+                  </button>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold text-[#171526]">
                       {selectedConvMeta?.subject || "Full Conversation Transcript"}
@@ -475,7 +498,7 @@ export function SuperAdminMessagesMonitor({
                   )}
                 </div>
 
-                <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[500px]">
+                <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-3 overflow-y-auto">
                   {loadingTranscript ? (
                     <p className="text-xs text-[#77738D] text-center py-10">
                       Loading messages...
@@ -550,6 +573,7 @@ export function SuperAdminMessagesMonitor({
                 </p>
               </div>
             )}
+          </div>
           </div>
         </div>
       )}

@@ -19,6 +19,7 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   FileText,
   Search,
   Check,
@@ -2671,15 +2672,16 @@ export default function ClientDashboardPage() {
                   TAB 4: CLIENT ↔ CREATIVE MESSAGING INBOX
                  ═══════════════════════════════════════════════════════════════ */}
               {activeTab === "messages" && (
-                <div className="rounded-3xl glass-panel overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:min-h-[520px]">
-                  {/* Conversation List Sidebar */}
+                <div className="rounded-3xl glass-panel overflow-hidden h-[calc(100dvh-230px)] min-h-[480px] max-h-[700px] lg:h-[600px] lg:max-h-none">
                   <div
-                    className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex-col ${
+                    className={`flex w-[200%] lg:w-full h-full transition-transform duration-300 ease-out lg:transition-none lg:translate-x-0 lg:grid lg:grid-cols-12 ${
                       mobileThreadOpen && activeConversationId
-                        ? "hidden lg:flex"
-                        : "flex"
+                        ? "-translate-x-1/2"
+                        : "translate-x-0"
                     }`}
                   >
+                  {/* Conversation List Sidebar */}
+                  <div className="w-1/2 lg:w-auto lg:col-span-4 h-full border-r border-[#EAE1FF] bg-[#FCFAFF]/60 flex flex-col min-w-0">
                     <div className="p-4 border-b border-[#EAE1FF] flex items-center justify-between">
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#171526]">
                         Direct Conversations ({conversations.length})
@@ -2705,7 +2707,7 @@ export default function ClientDashboardPage() {
                         </p>
                       </div>
                     ) : (
-                      <div className="divide-y divide-[#EAE1FF] overflow-y-auto max-h-[460px]">
+                      <div className="flex-1 min-h-0 divide-y divide-[#EAE1FF] overflow-y-auto">
                         {conversations.map((c) => {
                           const isSelected = activeConversationId === c.id;
                           return (
@@ -2734,6 +2736,7 @@ export default function ClientDashboardPage() {
                                   <span className="text-[10px] font-semibold text-[#7952F5] uppercase">
                                     {c.other_participant?.role || "creative"}
                                   </span>
+                                  <ChevronRight className="w-3.5 h-3.5 text-[#77738D]/70 lg:hidden shrink-0" />
                                 </div>
                               </div>
                               {c.subject && (
@@ -2752,23 +2755,17 @@ export default function ClientDashboardPage() {
                   </div>
 
                   {/* Active Chat Thread */}
-                  <div
-                    className={`lg:col-span-8 flex-col justify-between bg-white ${
-                      mobileThreadOpen && activeConversationId
-                        ? "flex"
-                        : "hidden lg:flex"
-                    }`}
-                  >
+                  <div className="w-1/2 lg:w-auto lg:col-span-8 h-full flex flex-col bg-white min-w-0">
                     {activeConversationId ? (
                       <>
-                        <div className="p-4 sm:p-5 border-b border-[#EAE1FF] space-y-3 bg-[#FCFAFF]/40">
+                        <div className="shrink-0 max-h-[45%] overflow-y-auto p-4 sm:p-5 border-b border-[#EAE1FF] space-y-3 bg-[#FCFAFF]/40">
                           <div>
                             <button
                               type="button"
                               onClick={() => setMobileThreadOpen(false)}
-                              className="lg:hidden inline-flex items-center gap-1 text-xs font-bold text-[#7952F5] mb-1.5"
+                              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F0FF] border border-[#EAE1FF] text-xs font-bold text-[#7952F5] mb-1.5"
                             >
-                              <ArrowLeft className="w-3.5 h-3.5" /> All conversations
+                              <ArrowLeft className="w-3.5 h-3.5" /> All chats
                             </button>
                             <h4 className="text-sm font-extrabold text-[#171526]">
                               {conversations.find(
@@ -2803,7 +2800,7 @@ export default function ClientDashboardPage() {
                           />
                         </div>
 
-                        <div className="flex-1 p-4 sm:p-5 space-y-4 overflow-y-auto max-h-[55vh] lg:max-h-[360px]">
+                        <div className="flex-1 min-h-0 p-4 sm:p-5 space-y-4 overflow-y-auto">
                           {loadingMessages ? (
                             <p className="text-xs text-[#77738D] text-center py-8">
                               Loading messages...
@@ -2839,7 +2836,7 @@ export default function ClientDashboardPage() {
 
                         <form
                           onSubmit={handleSendChatMessage}
-                          className="p-4 border-t border-[#EAE1FF] bg-[#FCFAFF]/40 space-y-2"
+                          className="shrink-0 p-4 border-t border-[#EAE1FF] bg-[#FCFAFF]/40 space-y-2"
                         >
                           {chatContactViolation && (
                             <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
@@ -2882,6 +2879,7 @@ export default function ClientDashboardPage() {
                         </p>
                       </div>
                     )}
+                  </div>
                   </div>
                 </div>
               )}
